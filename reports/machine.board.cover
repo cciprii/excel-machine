@@ -1,0 +1,35 @@
+    1: """Wire the live circuit and its reference table to worksheet addresses."""
+
+    1: from .gates import invert, nand, valid_bit
+
+    1: INPUTS = ("B6", "D6")
+    1: COLUMNS = "BDFHJLN"
+    1: HEADERS = ("A", "B", "NAND", "NOT A", "AND", "OR", "XOR")
+       # Hand-derived reference values, independent of the live gate formulas.
+    1: TRUTH_TABLE = (
+           (0, 0, 1, 1, 0, 0, 0),
+           (0, 1, 1, 1, 0, 1, 1),
+           (1, 0, 1, 0, 0, 1, 1),
+           (1, 1, 0, 0, 1, 1, 0),
+       )
+
+
+    1: def circuit() -> dict[str, str]:
+           """Map each output and probe to its formula, without the leading '='."""
+    6:     a, b = INPUTS
+    6:     valid = f"AND({valid_bit(a)},{valid_bit(b)})"
+    6:     signals = {
+    6:         "F6": nand(a, b),
+    6:         "H6": invert(a),
+    6:         "J6": invert("F6"),
+    6:         "L6": nand("H6", invert(b)),
+    6:         "N6": "N12",
+    6:         "B12": "F6",
+    6:         "F12": nand(a, "B12"),
+    6:         "J12": nand(b, "B12"),
+    6:         "N12": nand("F12", "J12"),
+           }
+    6:     formulas = {"B8": f'IFERROR(IF({valid},"READY","INVALID"),"INVALID")'}
+   60:     for address, expression in signals.items():
+   54:         formulas[address] = f'IF($B$8="READY",{expression},"-")'
+    6:     return formulas

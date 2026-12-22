@@ -1,0 +1,46 @@
+# Excel Machine
+
+Excel Machine implements a one-bit logic circuit for Problem Solving Methods, Assignment 2. Worksheet formulas calculate all five gate outputs and expose the four intermediate signals used to build XOR.
+
+## Open the workbook
+
+1. Download [excel-machine.xlsx](excel-machine.xlsx) and open it in a spreadsheet application that supports `ISFORMULA` and automatic recalculation. No macros or Python installation are needed to use it.
+2. On **Logic**, leave A at 1 and change B from 0 to 1 in the amber cell **D6**. AND changes to 1, OR stays at 1 and XOR falls to 0.
+3. Select **N12** to inspect the last NAND gate in the formula bar. Follow [the illustrated manual](docs/manual.md) to trace the entire circuit, try all four input pairs and recover from invalid input.
+
+![The Logic sheet with A set to one and B set to zero](docs/excel-machine.png)
+
+The workbook was tested in LibreOffice Calc 26.2 on Linux. Microsoft Excel has yet to be verified. If values are missing, enable automatic calculation and recalculate the sheet. A static file preview may show blank cells because the generator writes formulas without cached answers.
+
+## Rebuild and test
+
+Use Python 3.11 or newer. The generator and portable tests use only the standard library. From a terminal on Linux, start in the directory where you want the repository.
+
+```bash
+git clone https://github.com/cciprii/excel-machine.git
+cd excel-machine
+python3 -m machine
+python3 report.py
+```
+
+If you already have the project, run the last two commands from its root. The first writes a fresh copy to `build/excel-machine.xlsx`, preserving the workbook in the repository root. The second runs the portable tests and regenerates [line coverage](reports/README.md). Run `python3 -m unittest -v` for the same tests without rewriting the report. To open the fresh copy on Linux, run `libreoffice --calc build/excel-machine.xlsx`.
+
+### Live spreadsheet tests on Ubuntu
+
+These optional tests use the distribution's LibreOffice installation and Python UNO bindings. If they are absent, install them with `sudo apt install libreoffice-calc python3-uno`. Use the system Python to find UNO.
+
+```bash
+/usr/bin/python3 -m unittest -v tests.calc
+```
+
+Calc opens a temporary workbook in a fresh profile. The tests recalculate all four bit pairs, check the displayed outputs and XOR probes, inject nine invalid values into each switch, and verify recovery. They rely on Ubuntu's LibreOfficeKit library at `/usr/lib/libreoffice/program/libmergedlo.so`. The portable suite checks the packaged formulas and worksheet structure without a spreadsheet engine.
+
+## How the code is organized
+
+| Layer | Responsibility |
+| --- | --- |
+| [Gates](machine/gates.py) | Define NAND, inversion and valid bit expressions independently of the layout. |
+| [Circuit](machine/board.py) | Connect the gates, assign cell addresses and provide an independent reference table. |
+| [Workbook](machine/workbook.py) | Lay out the sheet, protect formulas and validate inputs. [Styles](machine/styles.py) define presentation and [the writer](machine/xlsx.py) packages the XML into an XLSX archive. |
+
+Every function has a docstring. A test checks this convention in the generator, scripts and tests.

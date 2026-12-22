@@ -1,0 +1,91 @@
+    1: """Lay out the editable switches, signal probes and reference table in Excel."""
+
+    1: from pathlib import Path
+    1: from xml.etree import ElementTree as ET
+
+    1: from .board import COLUMNS, HEADERS, INPUTS, TRUTH_TABLE, circuit
+    1: from .styles import STYLE, styles
+    1: from .xlsx import MAIN, save
+
+
+    1: def worksheet():
+           """Build the Logic worksheet in reading order."""
+    4:     sheet = ET.Element("worksheet", xmlns=MAIN)
+    4:     ET.SubElement(ET.SubElement(sheet, "sheetPr"), "pageSetUpPr", fitToPage="1")
+    8:     view = ET.SubElement(ET.SubElement(sheet, "sheetViews"), "sheetView",
+    4:                          workbookViewId="0", showGridLines="0", zoomScale="90")
+    4:     ET.SubElement(view, "selection", activeCell="B6", sqref="B6")
+    4:     columns = ET.SubElement(sheet, "cols")
+   64:     for i, width in enumerate([3, 14, 2, 14, 4, 14, 2, 14, 2, 14, 2, 14, 2, 14, 3], 1):
+   60:         ET.SubElement(columns, "col", min=str(i), max=str(i), width=str(width), customWidth="1")
+
+    4:     data = ET.SubElement(sheet, "sheetData")
+    4:     heights = [10, 42, 8, 24, 21, 40, 6, 25, 9, 24, 23, 30, 8, 24, 22, 23, 23, 23, 23, 28]
+   88:     rows = {i: ET.SubElement(data, "row", r=str(i), ht=str(h), customHeight="1")
+   88:             for i, h in enumerate(heights, 1)}
+    4:     formulas = circuit()
+    4:     merges = []
+
+    4:     def cell(ref, style, value=None):
+               """Write a literal or a live formula in the first cell of a range."""
+  264:         if ":" in ref:
+   56:             merges.append(ref)
+  264:         address = ref.split(":")[0]
+  264:         element = ET.SubElement(rows[int(address[1:])], "c", r=address, s=STYLE[style])
+  264:         if address in formulas:
+   40:             if address == "B8":
+    4:                 element.set("t", "str")
+   40:             ET.SubElement(element, "f").text = formulas[address]
+  224:         elif isinstance(value, int):
+  120:             ET.SubElement(element, "v").text = str(value)
+               else:
+  104:             element.set("t", "inlineStr")
+  104:             ET.SubElement(ET.SubElement(element, "is"), "t").text = value
+
+    4:     cell("B2:J2", "title", "Excel Machine   /   Logic gates")
+    4:     cell("K2:N2", "tag", "01    /    GATES")
+    4:     cell("B4:D4", "section", "INPUT SWITCHES")
+    4:     cell("F4:N4", "section", "LIVE OUTPUTS")
+   32:     for col, label in zip(COLUMNS, HEADERS):
+   28:         switch = col + "6" in INPUTS
+   28:         cell(col + "5", "input_label" if switch else "label", label)
+   28:         cell(col + "6", "input" if switch else "lamp", int(col == "B"))
+    4:     cell("B8", "state")
+    4:     cell("D8:N8", "help", "Enter 0 or 1 in the two amber cells.   A dash means an input is invalid.")
+    4:     cell("B10:N10", "section", "INSIDE XOR    /    Follow the four NAND gates from left to right")
+   20:     for ref, label in [("B:D", "P   =   A NAND B"), ("F:H", "Q   =   A NAND P"),
+                              ("J:L", "R   =   B NAND P"), ("N:N", "Q NAND R")]:
+   16:         left, right = ref.split(":")
+   48:         for row, style in [(11, "probe_label"), (12, "probe")]:
+   32:             span = f"{left}{row}:{right}{row}" if left != right else f"{left}{row}"
+   32:             cell(span, style, label)
+    4:     cell("B14:N14", "section", "TRUTH TABLE    /    The highlighted row matches your switches")
+   32:     for col, label in zip(COLUMNS, HEADERS):
+   28:         cell(col + "15", "label", label)
+   20:     for i, values in enumerate(TRUTH_TABLE, 16):
+  128:         for col, value in zip(COLUMNS, values):
+  112:             cell(f"{col}{i}", "bit", value)
+    4:     cell("B20:N20", "help", "Set both bits to 1.   Why does OR stay high while XOR drops to 0?")
+    4:     ET.SubElement(sheet, "sheetProtection", sheet="1", objects="1", scenarios="1")
+    4:     merged = ET.SubElement(sheet, "mergeCells", count=str(len(merges)))
+   60:     for ref in merges:
+   56:         ET.SubElement(merged, "mergeCell", ref=ref)
+    4:     high = ET.SubElement(sheet, "conditionalFormatting", sqref="F6 H6 J6 L6 N6")
+    4:     rule = ET.SubElement(high, "cfRule", type="cellIs", operator="equal", priority="1", dxfId="0")
+    4:     ET.SubElement(rule, "formula").text = "1"
+    4:     active = ET.SubElement(sheet, "conditionalFormatting", sqref="B16:N19")
+    4:     rule = ET.SubElement(active, "cfRule", type="expression", priority="2", dxfId="1")
+    4:     ET.SubElement(rule, "formula").text = 'AND($B$8="READY",$B16=$B$6,$D16=$D$6)'
+    8:     check = ET.SubElement(ET.SubElement(sheet, "dataValidations", count="1"), "dataValidation",
+    4:                           type="list", sqref=" ".join(INPUTS), allowBlank="0", showErrorMessage="1",
+    4:                           errorStyle="stop", errorTitle="Invalid bit", error="Choose 0 or 1.")
+    4:     ET.SubElement(check, "formula1").text = '"0,1"'
+    8:     ET.SubElement(sheet, "pageMargins", left="0.25", right="0.25", top="0.3", bottom="0.3",
+    4:                   header="0", footer="0")
+    4:     ET.SubElement(sheet, "pageSetup", paperSize="9", orientation="landscape", fitToWidth="1", fitToHeight="1")
+    4:     return sheet
+
+
+    1: def build(path: Path):
+           """Write a new workbook with the starting input pair (1, 0)."""
+    4:     save(path, worksheet(), styles())
