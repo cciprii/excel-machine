@@ -42,11 +42,12 @@ class CalcTest(unittest.TestCase):
         cls.book = desktop.loadComponentFromURL(path.as_uri(), "_blank", 0,
                                                (PropertyValue("Hidden", 0, True, 0),))
         cls.addClassCleanup(cls.book.close, True)
-        cls.sheet = cls.book.Sheets.getByName("Logic")
+        cls.logic = cls.book.Sheets.getByName("Logic")
+        cls.adders = cls.book.Sheets.getByName("Adders")
 
     def cell(self, address):
         """Return the live Calc range for one address on the Logic sheet."""
-        return self.sheet.getCellRangeByName(address)
+        return self.logic.getCellRangeByName(address)
 
     def test_all_switch_pairs_and_probes(self):
         """Compare displayed outputs and all four XOR stages with bitwise results."""
@@ -63,20 +64,51 @@ class CalcTest(unittest.TestCase):
                 self.assertEqual([self.cell(col + "12").String for col in "BFJN"],
                                  list(map(str, probes)))
 
+    def test_half_adder(self):
+        """Exercise all four input pairs and verify carry, sum, both displays and probes."""
+        cell = self.adders.getCellRangeByName
+        for a, b in [(0, 0), (0, 1), (1, 0), (1, 1)]:
+            with self.subTest(a=a, b=b):
+                cell("B6").Value = a
+                cell("D6").Value = b
+                self.book.calculateAll()
+                self.assertEqual(cell("B8").String, "READY")
+                self.assertEqual(cell("F6").String, str(a & b))
+                self.assertEqual(cell("H6").String, str(a ^ b))
+                self.assertEqual(cell("J6").String, f"{a + b:02b}")
+                self.assertEqual(cell("N6").String, str(a + b))
+                p = 1 - (a & b)
+                probes = [p, 1 - (a & p), 1 - (b & p), a ^ b]
+                self.assertEqual([cell(col + "12").String for col in "BFJN"],
+                                 list(map(str, probes)))
+
+    def test_switches_are_independent(self):
+        """Change one sheet without modifying the inputs or output of the other."""
+        self.cell("B6").Value = self.cell("D6").Value = 0
+        self.adders.getCellRangeByName("B6").Value = 1
+        self.adders.getCellRangeByName("D6").Value = 1
+        self.book.calculateAll()
+        self.assertEqual(self.cell("J6").String, "0")
+        self.assertEqual(self.adders.getCellRangeByName("J6").String, "10")
+
     def test_bad_values_and_recovery(self):
-        """Simulate bypassed validation on each switch, then restore a valid bit."""
-        for address in INPUTS:
-            for field, value in [("String", ""), ("String", "1"), ("String", "abc"),
-                                 ("Value", -1), ("Value", 0.5), ("Value", 2),
-                                 ("Formula", "=1/0"), ("Formula", "=TRUE()"), ("Formula", "=1")]:
-                with self.subTest(address=address, value=value):
-                    self.cell("B6").Value = 1
-                    self.cell("D6").Value = 0
-                    setattr(self.cell(address), field, value)
-                    self.book.calculateAll()
-                    self.assertEqual(self.cell("B8").String, "INVALID")
-                    for output in ("F6", "H6", "J6", "L6", "N6", "B12", "F12", "J12", "N12"):
-                        self.assertEqual(self.cell(output).String, "-")
-                    self.cell(address).Value = 1
-                    self.book.calculateAll()
-                    self.assertEqual(self.cell("B8").String, "READY")
+        """Check that bad input disables all live values and recovery restores them."""
+        invalid = [("String", ""), ("String", "1"), ("String", "abc"),
+                   ("Value", -1), ("Value", 0.5), ("Value", 2),
+                   ("Formula", "=1/0"), ("Formula", "=TRUE()"), ("Formula", "=1")]
+        for sheet, columns in [(self.logic, "FHJLN"), (self.adders, "FHJN")]:
+            cell = sheet.getCellRangeByName
+            outputs = [c + "6" for c in columns] + [c + "12" for c in "BFJN"]
+            for address in INPUTS:
+                for field, value in invalid:
+                    with self.subTest(sheet=sheet.Name, address=address, value=value):
+                        cell("B6").Value = cell("D6").Value = 1
+                        setattr(cell(address), field, value)
+                        self.book.calculateAll()
+                        self.assertEqual(cell("B8").String, "INVALID")
+                        for output in outputs:
+                            self.assertEqual(cell(output).String, "-")
+                        cell(address).Value = 1
+                        self.book.calculateAll()
+                        self.assertEqual(cell("B8").String, "READY")
+                        self.assertEqual(cell("J6").String, "10" if sheet.Name == "Adders" else "1")

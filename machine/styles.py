@@ -1,4 +1,4 @@
-"""Visual conventions for the Logic worksheet. Only amber input cells are unlocked."""
+"""Visual conventions for circuit worksheets. Only amber input cells are unlocked."""
 
 from xml.etree import ElementTree as ET
 
@@ -22,6 +22,7 @@ THEME = {
     "input": (INK, AMBER, 25, True, "center"),
     "label": (WHITE, NAVY, 10, True, "center"),
     "lamp": (WHITE, NAVY, 25, True, "center"),
+    "binary": (MINT, INK, 25, True, "center"),
     "state": (WHITE, TEAL, 10, True, "center"),
     "help": (NAVY, WHITE, 11, False, "left"),
     "probe_label": (INK, ICE, 10, True, "center"),

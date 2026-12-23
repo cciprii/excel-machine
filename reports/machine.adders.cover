@@ -1,0 +1,19 @@
+    1: """One-bit arithmetic built from the same NAND gates as the logic circuit."""
+
+    1: from .gates import invert, nand
+
+
+    4: def half_adder(a: str, b: str, *, p: str, q: str, r: str,
+    3:                carry: str, sum_bit: str) -> dict[str, str]:
+           """Wire a half-adder at the supplied cell addresses, with no carry input.
+
+           The XOR path uses four NAND gates. Inverting its first signal P also
+           gives A AND B, so the carry path needs only one additional gate.
+           """
+   13:     return {
+   13:         p: nand(a, b),
+   13:         q: nand(a, p),
+   13:         r: nand(b, p),
+   13:         sum_bit: nand(q, r),
+   13:         carry: invert(p),
+           }

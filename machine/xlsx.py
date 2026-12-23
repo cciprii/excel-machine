@@ -1,4 +1,4 @@
-"""Small single-sheet XLSX writer. Cell formulas are evaluated by the spreadsheet."""
+"""Small XLSX writer. Cell formulas are evaluated by the spreadsheet."""
 
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -23,27 +23,33 @@ def relationships(*links):
     return xml(root)
 
 
-def save(path: Path, sheet: ET.Element, styles: ET.Element):
-    """Package one worksheet and its styles with reproducible timestamps."""
+def save(path: Path, worksheets: dict[str, ET.Element], styles: ET.Element):
+    """Package named worksheets and shared styles with reproducible timestamps."""
     types = ET.Element("Types", xmlns=f"{PACKAGE}/content-types")
     ET.SubElement(types, "Default", Extension="rels", ContentType="application/vnd.openxmlformats-package.relationships+xml")
     ET.SubElement(types, "Default", Extension="xml", ContentType="application/xml")
-    for part, kind in [("workbook", "sheet.main"), ("styles", "styles"), ("worksheets/sheet1", "worksheet")]:
+    for part, kind in [("workbook", "sheet.main"), ("styles", "styles")]:
         ET.SubElement(types, "Override", PartName=f"/xl/{part}.xml", ContentType=f"{MIME}{kind}+xml")
 
     book = ET.Element("workbook", xmlns=MAIN, attrib={"xmlns:r": REL})
     sheets = ET.SubElement(book, "sheets")
-    ET.SubElement(sheets, "sheet", name="Logic", sheetId="1", attrib={"r:id": "rId1"})
+    links = []
+    parts = {}
+    for number, (name, sheet) in enumerate(worksheets.items(), 1):
+        target = f"worksheets/sheet{number}.xml"
+        ET.SubElement(sheets, "sheet", name=name, sheetId=str(number), attrib={"r:id": f"rId{number}"})
+        ET.SubElement(types, "Override", PartName=f"/xl/{target}", ContentType=f"{MIME}worksheet+xml")
+        links.append(("worksheet", target))
+        parts[f"xl/{target}"] = xml(sheet)
     ET.SubElement(book, "calcPr", calcMode="auto", fullCalcOnLoad="1")
 
-    parts = {
+    parts.update({
         "[Content_Types].xml": xml(types),
         "_rels/.rels": relationships(("officeDocument", "xl/workbook.xml")),
         "xl/workbook.xml": xml(book),
-        "xl/_rels/workbook.xml.rels": relationships(("worksheet", "worksheets/sheet1.xml"), ("styles", "styles.xml")),
+        "xl/_rels/workbook.xml.rels": relationships(*links, ("styles", "styles.xml")),
         "xl/styles.xml": xml(styles),
-        "xl/worksheets/sheet1.xml": xml(sheet),
-    }
+    })
     with ZipFile(path, "w") as archive:
         for name, data in parts.items():
             archive.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)
