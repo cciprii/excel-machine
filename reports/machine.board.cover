@@ -1,5 +1,6 @@
     1: """Wire the live circuit and its reference table to worksheet addresses."""
 
+    1: from .adders import half_adder
     1: from .gates import invert, nand, valid_bit
 
     1: INPUTS = ("B6", "D6")
@@ -14,22 +15,36 @@
        )
 
 
+    1: ADDER_HEADERS = ("A", "B", "CARRY", "SUM", "BINARY", "DECIMAL")
+    1: ADDER_TABLE = (
+           (0, 0, 0, 0, "00", 0),
+           (0, 1, 0, 1, "01", 1),
+           (1, 0, 0, 1, "01", 1),
+           (1, 1, 1, 0, "10", 2),
+       )
+
+
+    1: def guarded(signals: dict[str, str]) -> dict[str, str]:
+           """Disable every output on the sheet unless both switches contain bits."""
+   12:     a, b = INPUTS
+   12:     valid = f"AND({valid_bit(a)},{valid_bit(b)})"
+   12:     formulas = {"B8": f'IFERROR(IF({valid},"READY","INVALID"),"INVALID")'}
+  114:     for address, expression in signals.items():
+  102:         formulas[address] = f'IF($B$8="READY",{expression},"-")'
+   12:     return formulas
+
+
     1: def circuit() -> dict[str, str]:
-           """Map each output and probe to its formula, without the leading '='."""
+           """Expose the shared NAND, AND and XOR signals alongside NOT and OR."""
     6:     a, b = INPUTS
-    6:     valid = f"AND({valid_bit(a)},{valid_bit(b)})"
-    6:     signals = {
-    6:         "F6": nand(a, b),
-    6:         "H6": invert(a),
-    6:         "J6": invert("F6"),
-    6:         "L6": nand("H6", invert(b)),
-    6:         "N6": "N12",
-    6:         "B12": "F6",
-    6:         "F12": nand(a, "B12"),
-    6:         "J12": nand(b, "B12"),
-    6:         "N12": nand("F12", "J12"),
-           }
-    6:     formulas = {"B8": f'IFERROR(IF({valid},"READY","INVALID"),"INVALID")'}
-   60:     for address, expression in signals.items():
-   54:         formulas[address] = f'IF($B$8="READY",{expression},"-")'
-    6:     return formulas
+    6:     signals = half_adder(a, b, p="B12", q="F12", r="J12", carry="J6", sum_bit="N12")
+    6:     signals.update({"F6": "B12", "H6": invert(a), "L6": nand("H6", invert(b)), "N6": "N12"})
+    6:     return guarded(signals)
+
+
+    1: def adder_circuit() -> dict[str, str]:
+           """Show the carry and sum bits in place-value order, then decode them."""
+    6:     signals = half_adder(*INPUTS, p="B12", q="F12", r="J12", carry="F6", sum_bit="N12")
+           # Only the display uses concatenation and decimal conversion.
+    6:     signals.update({"H6": "N12", "J6": "F6&H6", "N6": "IF(F6=1,2,H6)"})
+    6:     return guarded(signals)

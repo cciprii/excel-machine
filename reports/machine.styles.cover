@@ -1,4 +1,4 @@
-    1: """Visual conventions for the Logic worksheet. Only amber input cells are unlocked."""
+    1: """Visual conventions for circuit worksheets. Only amber input cells are unlocked."""
 
     1: from xml.etree import ElementTree as ET
 
@@ -22,13 +22,14 @@
     1:     "input": (INK, AMBER, 25, True, "center"),
     1:     "label": (WHITE, NAVY, 10, True, "center"),
     1:     "lamp": (WHITE, NAVY, 25, True, "center"),
+    1:     "binary": (MINT, INK, 25, True, "center"),
     1:     "state": (WHITE, TEAL, 10, True, "center"),
     1:     "help": (NAVY, WHITE, 11, False, "left"),
     1:     "probe_label": (INK, ICE, 10, True, "center"),
     1:     "probe": (INK, ICE, 17, True, "center"),
     1:     "bit": (INK, ICE, 12, False, "center"),
        }
-   14: STYLE = {name: str(i) for i, name in enumerate(THEME)}
+   15: STYLE = {name: str(i) for i, name in enumerate(THEME)}
 
 
     1: def styles():
@@ -42,22 +43,22 @@
     4:     base = dict(numFmtId="0", fontId="0", fillId="0", borderId="0")
     4:     ET.SubElement(ET.SubElement(root, "cellStyleXfs", count="1"), "xf", **base)
     4:     formats = ET.SubElement(root, "cellXfs", count=str(len(THEME)))
-   56:     for name, (fg, bg, size, bold, align) in THEME.items():
-   52:         font = ET.SubElement(fonts, "font")
-   52:         if bold:
-   40:             ET.SubElement(font, "b")
-   52:         ET.SubElement(font, "sz", val=str(size))
-   52:         ET.SubElement(font, "color", rgb="FF" + fg)
-   52:         ET.SubElement(font, "name", val="Calibri")
-   52:         fill = ET.SubElement(ET.SubElement(fills, "fill"), "patternFill", patternType="solid")
-   52:         ET.SubElement(fill, "fgColor", rgb="FF" + bg)
-  104:         fmt = ET.SubElement(formats, "xf", xfId="0", numFmtId="1" if name in ("lamp", "probe") else "0",
-   52:                             applyNumberFormat="1", borderId="0",
-   52:                             fontId=STYLE[name], fillId=str(len(fills) - 1),
-   52:                             applyFont="1", applyFill="1", applyAlignment="1")
-  104:         ET.SubElement(fmt, "alignment", horizontal=align, vertical="center",
-   52:                       indent="0" if align == "center" else "1")
-   52:         if name == "input":
+   60:     for name, (fg, bg, size, bold, align) in THEME.items():
+   56:         font = ET.SubElement(fonts, "font")
+   56:         if bold:
+   44:             ET.SubElement(font, "b")
+   56:         ET.SubElement(font, "sz", val=str(size))
+   56:         ET.SubElement(font, "color", rgb="FF" + fg)
+   56:         ET.SubElement(font, "name", val="Calibri")
+   56:         fill = ET.SubElement(ET.SubElement(fills, "fill"), "patternFill", patternType="solid")
+   56:         ET.SubElement(fill, "fgColor", rgb="FF" + bg)
+  112:         fmt = ET.SubElement(formats, "xf", xfId="0", numFmtId="1" if name in ("lamp", "probe") else "0",
+   56:                             applyNumberFormat="1", borderId="0",
+   56:                             fontId=STYLE[name], fillId=str(len(fills) - 1),
+   56:                             applyFont="1", applyFill="1", applyAlignment="1")
+  112:         ET.SubElement(fmt, "alignment", horizontal=align, vertical="center",
+   56:                       indent="0" if align == "center" else "1")
+   56:         if name == "input":
     4:             fmt.set("applyProtection", "1")
     4:             ET.SubElement(fmt, "protection", locked="0")
     4:     fills.set("count", str(len(fills)))
