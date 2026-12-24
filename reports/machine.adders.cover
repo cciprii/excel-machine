@@ -1,5 +1,7 @@
     1: """One-bit arithmetic built from the same NAND gates as the logic circuit."""
 
+    1: from dataclasses import asdict, dataclass
+
     1: from .gates import invert, nand
 
 
@@ -10,10 +12,34 @@
            The XOR path uses four NAND gates. Inverting its first signal P also
            gives A AND B, so the carry path needs only one additional gate.
            """
-   13:     return {
-   13:         p: nand(a, b),
-   13:         q: nand(a, p),
-   13:         r: nand(b, p),
-   13:         sum_bit: nand(q, r),
-   13:         carry: invert(p),
+   29:     return {
+   29:         p: nand(a, b),
+   29:         q: nand(a, p),
+   29:         r: nand(b, p),
+   29:         sum_bit: nand(q, r),
+   29:         carry: invert(p),
            }
+
+
+    3: @dataclass(frozen=True)
+    2: class HalfAdderPins:
+    1:     """Cell addresses of the three internal NANDs and the two outputs."""
+
+    1:     p: str
+    1:     q: str
+    1:     r: str
+    1:     sum_bit: str
+    1:     carry: str
+
+
+    4: def full_adder(a: str, b: str, carry_in: str, *, first: HalfAdderPins,
+    3:                second: HalfAdderPins, carry_out: str) -> dict[str, str]:
+           """Chain two half-adders and OR their carries using De Morgan's law.
+
+           The first sum feeds the second stage, whose sum is the final low bit.
+           Both carries remain available for display and inspection.
+           """
+    7:     signals = half_adder(a, b, **asdict(first))
+    7:     signals.update(half_adder(first.sum_bit, carry_in, **asdict(second)))
+    7:     signals[carry_out] = nand(invert(first.carry), invert(second.carry))
+    7:     return signals

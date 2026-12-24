@@ -10,7 +10,7 @@ import unittest
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
-from machine.board import INPUTS, adder_circuit, circuit
+from machine.board import FULL_INPUTS, INPUTS, adder_circuit, circuit, full_adder_circuit
 from machine.workbook import build
 from machine.xlsx import MAIN, REL
 
@@ -28,7 +28,7 @@ class WorkbookTest(unittest.TestCase):
         links = {link.get("Id"): link.get("Target") for link in self.parts["xl/_rels/workbook.xml.rels"]}
         self.sheets = {entry.get("name"): self.parts["xl/" + links[entry.get(f"{{{REL}}}id")]]
                        for entry in self.parts["xl/workbook.xml"].find("{*}sheets")}
-        self.assertEqual(list(self.sheets), ["Logic", "Adders"])
+        self.assertEqual(list(self.sheets), ["Logic", "Adders", "Full Adder"])
 
     def test_command_builds_the_same_file(self):
         """Verify that the command-line entry point reproduces a direct build."""
@@ -42,25 +42,35 @@ class WorkbookTest(unittest.TestCase):
     def test_live_formulas_survive_packaging(self):
         """Check the stored circuit, automatic recalculation and starting bits."""
         self.assertEqual(self.parts["xl/workbook.xml"].find(".//{*}calcPr").get("calcMode"), "auto")
-        for name, expected in [("Logic", circuit()), ("Adders", adder_circuit())]:
+        for name, expected in [("Logic", circuit()), ("Adders", adder_circuit()),
+                               ("Full Adder", full_adder_circuit())]:
             with self.subTest(sheet=name):
                 cells = {c.get("r"): c for c in self.sheets[name].iter(f"{{{MAIN}}}c")}
                 formulas = {address: c.findtext("{*}f") for address, c in cells.items()
                             if c.find("{*}f") is not None}
                 self.assertEqual(formulas, expected)
-                self.assertEqual([cells[a].findtext("{*}v") for a in INPUTS], ["1", "0"])
+                inputs = FULL_INPUTS if name == "Full Adder" else INPUTS
+                self.assertEqual([cells[a].findtext("{*}v") for a in inputs], ["1"] + ["0"] * (len(inputs) - 1))
 
     def test_only_switches_are_editable_and_validated(self):
-        """Check that protection and list validation target both sheets' switches."""
+        """Check that protection and list validation target each sheet's switches."""
         formats = self.parts["xl/styles.xml"].find("{*}cellXfs")
         for name, sheet in self.sheets.items():
             with self.subTest(sheet=name):
                 self.assertEqual(sheet.find("{*}sheetProtection").get("sheet"), "1")
                 unlocked = {c.get("r") for c in sheet.iter(f"{{{MAIN}}}c")
                             if formats[int(c.get("s"))].find("{*}protection[@locked='0']") is not None}
-                self.assertEqual(unlocked, set(INPUTS))
+                self.assertEqual(unlocked, set(FULL_INPUTS if name == "Full Adder" else INPUTS))
                 validation = sheet.find(".//{*}dataValidation")
                 self.assertEqual(set(validation.get("sqref").split()), unlocked)
                 self.assertEqual(validation.findtext("{*}formula1"), '"0,1"')
                 self.assertEqual(validation.get("errorStyle"), "stop")
                 self.assertEqual(validation.get("allowBlank"), "0")
+
+    def test_full_adder_highlight_uses_carry_in(self):
+        """The active row must match all three inputs and span the eight cases."""
+        sheet = self.sheets["Full Adder"]
+        rows = sheet.find("{*}conditionalFormatting[@sqref='B17:N24']")
+        self.assertIsNotNone(rows)
+        self.assertEqual(rows.findtext(".//{*}formula"),
+                         'AND($B$8="READY",$B17=$B$6,$D17=$D$6,$F17=$F$6)')

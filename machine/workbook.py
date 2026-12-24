@@ -3,14 +3,42 @@
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from .board import (ADDER_HEADERS, ADDER_TABLE, COLUMNS, HEADERS, INPUTS,
-                    TRUTH_TABLE, adder_circuit, circuit)
+from .board import (ADDER_HEADERS, ADDER_TABLE, COLUMNS, FULL_HEADERS, FULL_INPUTS,
+                    FULL_TABLE, HEADERS, INPUTS, TRUTH_TABLE, adder_circuit,
+                    circuit, full_adder_circuit)
 from .styles import STYLE, styles
 from .xlsx import MAIN, save
 
 
-def worksheet(*, title, tag, outputs, footer, columns, headers, table, formulas, lamps):
-    """Render a two-switch circuit, its XOR probes and a reference table."""
+def xor_probes(cell):
+    """Show the four NAND stages used for XOR on the two-input sheets."""
+    cell("B10:N10", "section", "INSIDE XOR    /    Follow the four NAND gates from left to right")
+    for ref, label in [("B:D", "P   =   A NAND B"), ("F:H", "Q   =   A NAND P"),
+                       ("J:L", "R   =   B NAND P"), ("N", "Q NAND R")]:
+        cell(span(ref, 11), "probe_label", label)
+        cell(span(ref, 12), "probe")
+
+
+def full_adder_probes(cell):
+    """Expose the NAND probes, sum and carry for both half-adders."""
+    cell("B10:N10", "section", "TWO HALF-ADDERS    /    The first sum feeds stage 2. Either carry sets carry out.")
+    for column, label in zip(("B:D", "F", "H", "J", "L", "N"),
+                             ("STAGE", "P", "Q", "R", "SUM", "CARRY"), strict=True):
+        cell(span(column, 11), "probe_label", label)
+    for row, label in [(12, "1    /    A and B"), (13, "2    /    Sum 1 and carry in")]:
+        cell(span("B:D", row), "probe_label", label)
+        for column in "FHJLN":
+            cell(span(column, row), "probe")
+
+
+def span(column, row):
+    """Expand a column or horizontal span such as J:L into a row range."""
+    return ":".join(f"{letter}{row}" for letter in column.split(":"))
+
+
+def worksheet(*, title, tag, outputs, footer, columns, headers, table, formulas, lamps, inputs=INPUTS):
+    """Render a circuit, its intermediate signals and its complete reference table."""
+    full = inputs == FULL_INPUTS
     sheet = ET.Element("worksheet", xmlns=MAIN)
     ET.SubElement(ET.SubElement(sheet, "sheetPr"), "pageSetUpPr", fitToPage="1")
     view = ET.SubElement(ET.SubElement(sheet, "sheetViews"), "sheetView",
@@ -21,7 +49,13 @@ def worksheet(*, title, tag, outputs, footer, columns, headers, table, formulas,
         ET.SubElement(widths, "col", min=str(i), max=str(i), width=str(width), customWidth="1")
 
     data = ET.SubElement(sheet, "sheetData")
-    heights = [10, 42, 8, 24, 21, 40, 6, 25, 9, 24, 23, 30, 8, 24, 22, 23, 23, 23, 23, 28]
+    heights = [10, 42, 8, 24, 21, 40, 6, 25, 9, 24, 23, 30]
+    if full:
+        heights.append(30)
+    heights.extend([8, 24, 22])
+    first = len(heights) + 1
+    last = first + len(table) - 1
+    heights.extend([23] * len(table) + [28])
     rows = {i: ET.SubElement(data, "row", r=str(i), ht=str(h), customHeight="1")
             for i, h in enumerate(heights, 1)}
     merges = []
@@ -42,36 +76,32 @@ def worksheet(*, title, tag, outputs, footer, columns, headers, table, formulas,
             element.set("t", "inlineStr")
             ET.SubElement(ET.SubElement(element, "is"), "t").text = value
 
-    def span(column, row):
-        """Expand a column or horizontal span such as J:L into a row range."""
-        return ":".join(f"{letter}{row}" for letter in column.split(":"))
-
     cell("B2:J2", "title", f"Excel Machine   /   {title}")
     cell("K2:N2", "tag", tag)
-    cell("B4:D4", "section", "INPUT SWITCHES")
-    cell("F4:N4", "section", outputs)
+    cell("B4:F4" if full else "B4:D4", "section", "INPUT SWITCHES")
+    cell("H4:N4" if full else "F4:N4", "section", outputs)
     for col, label in zip(columns, headers, strict=True):
         address = span(col, 6)
-        switch = address in INPUTS
+        switch = address in inputs
         cell(span(col, 5), "input_label" if switch else "label", label)
         if switch:
-            cell(address, "input", int(address == INPUTS[0]))
+            cell(address, "input", int(address == inputs[0]))
         else:
             cell(address, "binary" if label == "BINARY" else "lamp")
     cell("B8", "state")
-    cell("D8:N8", "help", "Enter 0 or 1 in the two amber cells.   A dash means an input is invalid.")
-    cell("B10:N10", "section", "INSIDE XOR    /    Follow the four NAND gates from left to right")
-    for ref, label in [("B:D", "P   =   A NAND B"), ("F:H", "Q   =   A NAND P"),
-                       ("J:L", "R   =   B NAND P"), ("N", "Q NAND R")]:
-        cell(span(ref, 11), "probe_label", label)
-        cell(span(ref, 12), "probe")
-    cell("B14:N14", "section", "TRUTH TABLE    /    The highlighted row matches your switches")
+    count = "three" if full else "two"
+    cell("D8:N8", "help", f"Enter 0 or 1 in the {count} amber cells.   A dash means an input is invalid.")
+    if full:
+        full_adder_probes(cell)
+    else:
+        xor_probes(cell)
+    cell(span("B:N", first - 2), "section", "TRUTH TABLE    /    The highlighted row matches your switches")
     for col, label in zip(columns, headers, strict=True):
-        cell(span(col, 15), "label", label)
-    for i, values in enumerate(table, 16):
+        cell(span(col, first - 1), "label", label)
+    for i, values in enumerate(table, first):
         for col, value in zip(columns, values, strict=True):
             cell(span(col, i), "bit", value)
-    cell("B20:N20", "help", footer)
+    cell(span("B:N", last + 1), "help", footer)
     ET.SubElement(sheet, "sheetProtection", sheet="1", objects="1", scenarios="1")
     merged = ET.SubElement(sheet, "mergeCells", count=str(len(merges)))
     for ref in merges:
@@ -79,11 +109,12 @@ def worksheet(*, title, tag, outputs, footer, columns, headers, table, formulas,
     high = ET.SubElement(sheet, "conditionalFormatting", sqref=lamps)
     rule = ET.SubElement(high, "cfRule", type="cellIs", operator="equal", priority="1", dxfId="0")
     ET.SubElement(rule, "formula").text = "1"
-    active = ET.SubElement(sheet, "conditionalFormatting", sqref="B16:N19")
+    active = ET.SubElement(sheet, "conditionalFormatting", sqref=f"B{first}:N{last}")
     rule = ET.SubElement(active, "cfRule", type="expression", priority="2", dxfId="1")
-    ET.SubElement(rule, "formula").text = 'AND($B$8="READY",$B16=$B$6,$D16=$D$6)'
+    matches = ",".join(f"${col}{first}=${col}$6" for col in columns[:len(inputs)])
+    ET.SubElement(rule, "formula").text = f'AND($B$8="READY",{matches})'
     check = ET.SubElement(ET.SubElement(sheet, "dataValidations", count="1"), "dataValidation",
-                          type="list", sqref=" ".join(INPUTS), allowBlank="0", showErrorMessage="1",
+                          type="list", sqref=" ".join(inputs), allowBlank="0", showErrorMessage="1",
                           errorStyle="stop", errorTitle="Invalid bit", error="Choose 0 or 1.")
     ET.SubElement(check, "formula1").text = '"0,1"'
     ET.SubElement(sheet, "pageMargins", left="0.25", right="0.25", top="0.3", bottom="0.3",
@@ -93,7 +124,7 @@ def worksheet(*, title, tag, outputs, footer, columns, headers, table, formulas,
 
 
 def build(path: Path):
-    """Write a new workbook with the starting input pair (1, 0)."""
+    """Write three independent circuits with only switch A set to one."""
     logic = worksheet(
         title="Logic gates", tag="01    /    GATES", outputs="LIVE OUTPUTS",
         columns=COLUMNS, headers=HEADERS, table=TRUTH_TABLE, formulas=circuit(),
@@ -106,4 +137,10 @@ def build(path: Path):
         formulas=adder_circuit(), lamps="F6 H6",
         footer="Read carry first, then sum.   With both inputs at 1, the result is 10 in binary (2 in decimal).",
     )
-    save(path, {"Logic": logic, "Adders": adders}, styles())
+    full = worksheet(
+        title="Full-adder", tag="03    /    ADDERS", outputs="CARRY OUT = C1 OR C2",
+        columns=COLUMNS, headers=FULL_HEADERS, table=FULL_TABLE, inputs=FULL_INPUTS,
+        formulas=full_adder_circuit(), lamps="H6 J6 N12 N13",
+        footer="Try 1 + 1 + 0, then 1 + 0 + 1.   Which stage supplies the carry each time?",
+    )
+    save(path, {"Logic": logic, "Adders": adders, "Full Adder": full}, styles())
