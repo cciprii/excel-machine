@@ -34,39 +34,39 @@
 
     1: def styles():
            """Create shared formats and conditional colors for high signals and active rows."""
-    4:     root = ET.Element("styleSheet", xmlns=MAIN)
-    4:     fonts = ET.SubElement(root, "fonts", count=str(len(THEME)))
-    4:     fills = ET.SubElement(root, "fills")
-   12:     for pattern in ("none", "gray125"):
-    8:         ET.SubElement(ET.SubElement(fills, "fill"), "patternFill", patternType=pattern)
-    4:     ET.SubElement(ET.SubElement(root, "borders", count="1"), "border")
-    4:     base = dict(numFmtId="0", fontId="0", fillId="0", borderId="0")
-    4:     ET.SubElement(ET.SubElement(root, "cellStyleXfs", count="1"), "xf", **base)
-    4:     formats = ET.SubElement(root, "cellXfs", count=str(len(THEME)))
-   60:     for name, (fg, bg, size, bold, align) in THEME.items():
-   56:         font = ET.SubElement(fonts, "font")
-   56:         if bold:
-   44:             ET.SubElement(font, "b")
-   56:         ET.SubElement(font, "sz", val=str(size))
-   56:         ET.SubElement(font, "color", rgb="FF" + fg)
-   56:         ET.SubElement(font, "name", val="Calibri")
-   56:         fill = ET.SubElement(ET.SubElement(fills, "fill"), "patternFill", patternType="solid")
-   56:         ET.SubElement(fill, "fgColor", rgb="FF" + bg)
-  112:         fmt = ET.SubElement(formats, "xf", xfId="0", numFmtId="1" if name in ("lamp", "probe") else "0",
-   56:                             applyNumberFormat="1", borderId="0",
-   56:                             fontId=STYLE[name], fillId=str(len(fills) - 1),
-   56:                             applyFont="1", applyFill="1", applyAlignment="1")
-  112:         ET.SubElement(fmt, "alignment", horizontal=align, vertical="center",
-   56:                       indent="0" if align == "center" else "1")
-   56:         if name == "input":
-    4:             fmt.set("applyProtection", "1")
-    4:             ET.SubElement(fmt, "protection", locked="0")
-    4:     fills.set("count", str(len(fills)))
-    4:     ET.SubElement(ET.SubElement(root, "cellStyles", count="1"), "cellStyle", name="Normal", xfId="0", builtinId="0")
-    4:     dxfs = ET.SubElement(root, "dxfs", count="2")
-   12:     for fg, bg in [(INK, MINT), (WHITE, TEAL)]:
-    8:         dxf = ET.SubElement(dxfs, "dxf")
-    8:         ET.SubElement(ET.SubElement(dxf, "font"), "color", rgb="FF" + fg)
-    8:         pattern = ET.SubElement(ET.SubElement(dxf, "fill"), "patternFill")
-    8:         ET.SubElement(pattern, "bgColor", rgb="FF" + bg)
-    4:     return root
+    5:     root = ET.Element("styleSheet", xmlns=MAIN)
+    5:     fonts = ET.SubElement(root, "fonts", count=str(len(THEME)))
+    5:     fills = ET.SubElement(root, "fills")
+   15:     for pattern in ("none", "gray125"):
+   10:         ET.SubElement(ET.SubElement(fills, "fill"), "patternFill", patternType=pattern)
+    5:     ET.SubElement(ET.SubElement(root, "borders", count="1"), "border")
+    5:     base = dict(numFmtId="0", fontId="0", fillId="0", borderId="0")
+    5:     ET.SubElement(ET.SubElement(root, "cellStyleXfs", count="1"), "xf", **base)
+    5:     formats = ET.SubElement(root, "cellXfs", count=str(len(THEME)))
+   75:     for name, (fg, bg, size, bold, align) in THEME.items():
+   70:         font = ET.SubElement(fonts, "font")
+   70:         if bold:
+   55:             ET.SubElement(font, "b")
+   70:         ET.SubElement(font, "sz", val=str(size))
+   70:         ET.SubElement(font, "color", rgb="FF" + fg)
+   70:         ET.SubElement(font, "name", val="Calibri")
+   70:         fill = ET.SubElement(ET.SubElement(fills, "fill"), "patternFill", patternType="solid")
+   70:         ET.SubElement(fill, "fgColor", rgb="FF" + bg)
+  140:         fmt = ET.SubElement(formats, "xf", xfId="0", numFmtId="1" if name in ("lamp", "probe") else "0",
+   70:                             applyNumberFormat="1", borderId="0",
+   70:                             fontId=STYLE[name], fillId=str(len(fills) - 1),
+   70:                             applyFont="1", applyFill="1", applyAlignment="1")
+  140:         ET.SubElement(fmt, "alignment", horizontal=align, vertical="center",
+   70:                       indent="0" if align == "center" else "1")
+   70:         if name == "input":
+    5:             fmt.set("applyProtection", "1")
+    5:             ET.SubElement(fmt, "protection", locked="0")
+    5:     fills.set("count", str(len(fills)))
+    5:     ET.SubElement(ET.SubElement(root, "cellStyles", count="1"), "cellStyle", name="Normal", xfId="0", builtinId="0")
+    5:     dxfs = ET.SubElement(root, "dxfs", count="2")
+   15:     for fg, bg in [(INK, MINT), (WHITE, TEAL)]:
+   10:         dxf = ET.SubElement(dxfs, "dxf")
+   10:         ET.SubElement(ET.SubElement(dxf, "font"), "color", rgb="FF" + fg)
+   10:         pattern = ET.SubElement(ET.SubElement(dxf, "fill"), "patternFill")
+   10:         ET.SubElement(pattern, "bgColor", rgb="FF" + bg)
+    5:     return root

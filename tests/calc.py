@@ -1,12 +1,13 @@
 """Optional live integration tests for Ubuntu with LibreOffice and python3-uno."""
 
 import ctypes
+from itertools import product
 import os
 from pathlib import Path
 import tempfile
 import unittest
 
-from machine.board import COLUMNS, INPUTS, TRUTH_TABLE
+from machine.board import COLUMNS, FULL_INPUTS, INPUTS, TRUTH_TABLE
 from machine.workbook import build
 
 
@@ -44,6 +45,7 @@ class CalcTest(unittest.TestCase):
         cls.addClassCleanup(cls.book.close, True)
         cls.logic = cls.book.Sheets.getByName("Logic")
         cls.adders = cls.book.Sheets.getByName("Adders")
+        cls.full = cls.book.Sheets.getByName("Full Adder")
 
     def cell(self, address):
         """Return the live Calc range for one address on the Logic sheet."""
@@ -82,12 +84,33 @@ class CalcTest(unittest.TestCase):
                 self.assertEqual([cell(col + "12").String for col in "BFJN"],
                                  list(map(str, probes)))
 
+    def test_full_adder(self):
+        """Check all gate probes, both carry paths and both displays for eight triples."""
+        cell = self.full.getCellRangeByName
+        for a, b, cin in product((0, 1), repeat=3):
+            with self.subTest(a=a, b=b, cin=cin):
+                cell("B6").Value, cell("D6").Value, cell("F6").Value = a, b, cin
+                self.book.calculateAll()
+                self.assertEqual(cell("B8").String, "READY")
+                for row, x, y in [(12, a, b), (13, a ^ b, cin)]:
+                    p = 1 - (x & y)
+                    expected = [p, 1 - (x & p), 1 - (y & p), x ^ y, x & y]
+                    self.assertEqual([cell(f"{col}{row}").String for col in "FHJLN"],
+                                     list(map(str, expected)))
+                value = a + b + cin
+                carry, low = divmod(value, 2)
+                self.assertEqual([cell(c + "6").String for c in "HJLN"],
+                                 [str(carry), str(low), f"{value:02b}", str(value)])
+
     def test_switches_are_independent(self):
-        """Change one sheet without modifying the inputs or output of the other."""
+        """Keep the three sheets independent when changing their switches."""
         self.cell("B6").Value = self.cell("D6").Value = 0
         self.adders.getCellRangeByName("B6").Value = 1
         self.adders.getCellRangeByName("D6").Value = 1
+        full_cell = self.full.getCellRangeByName
+        full_cell("B6").Value = full_cell("D6").Value = full_cell("F6").Value = 1
         self.book.calculateAll()
+        self.assertEqual(full_cell("L6").String, "11")
         self.assertEqual(self.cell("J6").String, "0")
         self.assertEqual(self.adders.getCellRangeByName("J6").String, "10")
 
@@ -96,13 +119,20 @@ class CalcTest(unittest.TestCase):
         invalid = [("String", ""), ("String", "1"), ("String", "abc"),
                    ("Value", -1), ("Value", 0.5), ("Value", 2),
                    ("Formula", "=1/0"), ("Formula", "=TRUE()"), ("Formula", "=1")]
-        for sheet, columns in [(self.logic, "FHJLN"), (self.adders, "FHJN")]:
+        xor = [c + "12" for c in "BFJN"]
+        stages = [f"{c}{row}" for row in (12, 13) for c in "FHJLN"]
+        for sheet, inputs, columns, probes, result, restored in [
+            (self.logic, INPUTS, "FHJLN", xor, "J6", "1"),
+            (self.adders, INPUTS, "FHJN", xor, "J6", "10"),
+            (self.full, FULL_INPUTS, "HJLN", stages, "L6", "11"),
+        ]:
             cell = sheet.getCellRangeByName
-            outputs = [c + "6" for c in columns] + [c + "12" for c in "BFJN"]
-            for address in INPUTS:
+            outputs = [c + "6" for c in columns] + probes
+            for switch in inputs:
+                cell(switch).Value = 1
+            for address in inputs:
                 for field, value in invalid:
                     with self.subTest(sheet=sheet.Name, address=address, value=value):
-                        cell("B6").Value = cell("D6").Value = 1
                         setattr(cell(address), field, value)
                         self.book.calculateAll()
                         self.assertEqual(cell("B8").String, "INVALID")
@@ -111,4 +141,4 @@ class CalcTest(unittest.TestCase):
                         cell(address).Value = 1
                         self.book.calculateAll()
                         self.assertEqual(cell("B8").String, "READY")
-                        self.assertEqual(cell("J6").String, "10" if sheet.Name == "Adders" else "1")
+                        self.assertEqual(cell(result).String, restored)

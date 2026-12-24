@@ -1,6 +1,6 @@
 # Excel Machine user manual
 
-Use the **Logic** tab to inspect gates or jump to [the Adders tab](#5-add-two-bits). Each tab has independent switches.
+Use **Logic** to inspect gates, **[Adders](#5-add-two-bits)** to add two bits or **[Full Adder](#7-follow-the-carry)** to include an incoming carry. Each tab has independent switches.
 
 ## 1. Set the switches
 
@@ -46,17 +46,40 @@ Clear an input or paste an invalid value. If the editor blocks the change, cance
 
 ![An invalid switch disables both bits and both number displays.](half-adder-invalid.png)
 
+## 7. Follow the carry
+
+Open **Full Adder**. The first two switches are A (**B6**) and B (**D6**). The third switch, **F6**, represents the carry arriving from the previous binary column. With carry in set to 0, the result matches the half-adder for the same A and B.
+
+1. Set **B6**, **D6**, **F6** to **1, 1, 0**. Stage 1 adds A and B, producing sum 0 in L12 and carry 1 in N12. Stage 2 adds that sum to the incoming 0. Its carry N13 stays at 0. The output is binary `10`.
+
+![Stage 1 produces the carry when both A and B are high.](full-adder-first.png)
+
+2. Change **D6** to 0 and **F6** to 1. Stage 1 now produces sum 1 and carry 0. Stage 2 receives two ones, so its carry N13 lights up. The result is still `10`. Either stage can set the final carry in H6.
+
+![Stage 2 produces the carry when the first sum and carry in are both high.](full-adder-second.png)
+
+3. Set all three inputs to 1. Stage 1 produces a carry and a sum of 0. Stage 2 adds the incoming 1 to that 0. Both **H6** (carry out) and **J6** (sum) read 1. **L6** displays `11` and **N6** displays 3.
+4. Try the remaining input combinations. The highlighted row in B17:N24 must match all three switches. To return to the initial state, enter **1, 0, 0**.
+
+## 8. Check the incoming carry
+
+Try typing 2 into F6. Cancel the validation warning if the editor blocks the entry. If a paste or deletion bypasses validation, B8 reads INVALID, both stages and all four outputs show dashes, and the truth table loses its highlight. Enter a literal 0 or 1 to resume.
+
+![An invalid carry in disables both stages and the result.](full-adder-invalid.png)
+
 ## Cell formulas
 
 Each sheet protects formulas against accidental edits without a password. Select a result to inspect it. The examples below use English Excel names and commas. Calc or a localized Excel installation may display different separators.
 
-B8 evaluates the following expression. `ISNUMBER` rejects blanks and text, `ISFORMULA` excludes calculated values, and `OR` restricts each number to a bit. `IFERROR` catches spreadsheet errors. The file stores `ISFORMULA` with the Excel compatibility prefix `_xlfn.`.
+On Logic and Adders, B8 evaluates the following expression. `ISNUMBER` rejects blanks and text, `ISFORMULA` excludes calculated values, and `OR` restricts each number to a bit. `IFERROR` catches spreadsheet errors. The file stores `ISFORMULA` with the Excel compatibility prefix `_xlfn.`.
 
 ```excel
 =IFERROR(IF(AND(AND(ISNUMBER(B6),NOT(ISFORMULA(B6)),OR(B6=0,B6=1)),AND(ISNUMBER(D6),NOT(ISFORMULA(D6)),OR(D6=0,D6=1))),"READY","INVALID"),"INVALID")
 ```
 
-On both sheets, each live output uses `=IF($B$8="READY",expression,"-")`. The absolute reference keeps the guard fixed. Substitute the corresponding expression from this table.
+On Full Adder, the outer `AND` in B8 also checks `AND(ISNUMBER(F6),NOT(ISFORMULA(F6)),OR(F6=0,F6=1))` for the incoming carry.
+
+On all three sheets, each live output uses `=IF($B$8="READY",expression,"-")`. The absolute reference keeps the guard fixed. Substitute the corresponding expression from this table.
 
 ### Logic
 
@@ -83,6 +106,29 @@ The four probes in row 12 use the same formulas as Logic, with references local 
 | J6 | `F6&H6` | Join carry and sum as two characters, preserving leading zeros |
 | N6 | `IF(F6=1,2,H6)` | A carry implies a sum of 0 for a half-adder. Otherwise the value equals the sum bit |
 
+### Full Adder
+
+For each half-adder, **P** is the NAND of the two inputs. **Q** and **R** each combine one input with P. The NAND of Q and R gives XOR, the sum bit. Inverting P gives AND, the carry bit. In the table, `NAND(x,y)` is shorthand for the Excel expression `--NOT(AND(x,y))`.
+
+| Signal | Stage 1 on row 12 | Stage 2 on row 13 |
+| --- | --- | --- |
+| P in F | `NAND(B6,D6)` | `NAND(L12,F6)` |
+| Q in H | `NAND(B6,F12)` | `NAND(L12,F13)` |
+| R in J | `NAND(D6,F12)` | `NAND(F6,F13)` |
+| Sum in L | `NAND(H12,J12)` | `NAND(H13,J13)` |
+| Carry in N | `NAND(F12,F12)` | `NAND(F13,F13)` |
+
+The first carry C1 is **N12** and the second carry C2 is **N13**. The expression in H6 implements OR by inverting both carries and taking their NAND. Only the two display cells convert the result for reading.
+
+| Cell | Expression | Purpose |
+| --- | --- | --- |
+| H6 | `NAND(NAND(N12,N12),NAND(N13,N13))` | Carry out is 1 if either stage produced a carry |
+| J6 | `L13` | The second sum is the final low bit |
+| L6 | `H6&J6` | Join carry out and sum in binary place order |
+| N6 | `IF(H6=1,IF(J6=1,3,2),J6)` | Decode the four possible results as 0, 1, 2 or 3 |
+
 ### Highlighting
 
-Conditional formatting highlights gate outputs, carry and sum equal to 1. For the reference table, `=AND($B$8="READY",$B16=$B$6,$D16=$D$6)` compares the two inputs with each row. The row number in `$B16` and `$D16` advances from 16 to 19 while the switch addresses stay fixed.
+Conditional formatting highlights gate outputs, carry and sum equal to 1. On Logic and Adders, `=AND($B$8="READY",$B16=$B$6,$D16=$D$6)` compares the two inputs with each row. The row number in `$B16` and `$D16` advances from 16 to 19 while the switch addresses stay fixed.
+
+Full Adder also highlights the active intermediate carry in N12 or N13. Its rule `=AND($B$8="READY",$B17=$B$6,$D17=$D$6,$F17=$F$6)` checks all three inputs for each reference row from 17 through 24.
