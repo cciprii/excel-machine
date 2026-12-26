@@ -1,13 +1,14 @@
 """Lay out the editable switches, signal probes and reference table in Excel."""
 
 from pathlib import Path
-from xml.etree import ElementTree as ET
 
 from .board import (ADDER_HEADERS, ADDER_TABLE, COLUMNS, FULL_HEADERS, FULL_INPUTS,
                     FULL_TABLE, HEADERS, INPUTS, TRUTH_TABLE, adder_circuit,
                     circuit, full_adder_circuit)
-from .styles import STYLE, styles
-from .xlsx import MAIN, save
+from .byte_sheets import byte_sheet, register_sheet
+from .grid import Grid
+from .styles import styles
+from .xlsx import save
 
 
 def xor_probes(cell):
@@ -39,16 +40,6 @@ def span(column, row):
 def worksheet(*, title, tag, outputs, footer, columns, headers, table, formulas, lamps, inputs=INPUTS):
     """Render a circuit, its intermediate signals and its complete reference table."""
     full = inputs == FULL_INPUTS
-    sheet = ET.Element("worksheet", xmlns=MAIN)
-    ET.SubElement(ET.SubElement(sheet, "sheetPr"), "pageSetUpPr", fitToPage="1")
-    view = ET.SubElement(ET.SubElement(sheet, "sheetViews"), "sheetView",
-                         workbookViewId="0", showGridLines="0", zoomScale="90")
-    ET.SubElement(view, "selection", activeCell="B6", sqref="B6")
-    widths = ET.SubElement(sheet, "cols")
-    for i, width in enumerate([3, 14, 2, 14, 4, 14, 2, 14, 2, 14, 2, 14, 2, 14, 3], 1):
-        ET.SubElement(widths, "col", min=str(i), max=str(i), width=str(width), customWidth="1")
-
-    data = ET.SubElement(sheet, "sheetData")
     heights = [10, 42, 8, 24, 21, 40, 6, 25, 9, 24, 23, 30]
     if full:
         heights.append(30)
@@ -56,25 +47,8 @@ def worksheet(*, title, tag, outputs, footer, columns, headers, table, formulas,
     first = len(heights) + 1
     last = first + len(table) - 1
     heights.extend([23] * len(table) + [28])
-    rows = {i: ET.SubElement(data, "row", r=str(i), ht=str(h), customHeight="1")
-            for i, h in enumerate(heights, 1)}
-    merges = []
-
-    def cell(ref, style, value=None):
-        """Write a literal or a live formula in the first cell of a range."""
-        if ":" in ref:
-            merges.append(ref)
-        address = ref.split(":")[0]
-        element = ET.SubElement(rows[int(address[1:])], "c", r=address, s=STYLE[style])
-        if address in formulas:
-            if address == "B8" or style == "binary":
-                element.set("t", "str")
-            ET.SubElement(element, "f").text = formulas[address]
-        elif isinstance(value, int):
-            ET.SubElement(element, "v").text = str(value)
-        else:
-            element.set("t", "inlineStr")
-            ET.SubElement(ET.SubElement(element, "is"), "t").text = value
+    grid = Grid(formulas, heights, [3, 14, 2, 14, 4, 14, 2, 14, 2, 14, 2, 14, 2, 14, 3])
+    cell = grid.cell
 
     cell("B2:J2", "title", f"Excel Machine   /   {title}")
     cell("K2:N2", "tag", tag)
@@ -102,29 +76,15 @@ def worksheet(*, title, tag, outputs, footer, columns, headers, table, formulas,
         for col, value in zip(columns, values, strict=True):
             cell(span(col, i), "bit", value)
     cell(span("B:N", last + 1), "help", footer)
-    ET.SubElement(sheet, "sheetProtection", sheet="1", objects="1", scenarios="1")
-    merged = ET.SubElement(sheet, "mergeCells", count=str(len(merges)))
-    for ref in merges:
-        ET.SubElement(merged, "mergeCell", ref=ref)
-    high = ET.SubElement(sheet, "conditionalFormatting", sqref=lamps)
-    rule = ET.SubElement(high, "cfRule", type="cellIs", operator="equal", priority="1", dxfId="0")
-    ET.SubElement(rule, "formula").text = "1"
-    active = ET.SubElement(sheet, "conditionalFormatting", sqref=f"B{first}:N{last}")
-    rule = ET.SubElement(active, "cfRule", type="expression", priority="2", dxfId="1")
+    grid.highlight(lamps)
     matches = ",".join(f"${col}{first}=${col}$6" for col in columns[:len(inputs)])
-    ET.SubElement(rule, "formula").text = f'AND($B$8="READY",{matches})'
-    check = ET.SubElement(ET.SubElement(sheet, "dataValidations", count="1"), "dataValidation",
-                          type="list", sqref=" ".join(inputs), allowBlank="0", showErrorMessage="1",
-                          errorStyle="stop", errorTitle="Invalid bit", error="Choose 0 or 1.")
-    ET.SubElement(check, "formula1").text = '"0,1"'
-    ET.SubElement(sheet, "pageMargins", left="0.25", right="0.25", top="0.3", bottom="0.3",
-                  header="0", footer="0")
-    ET.SubElement(sheet, "pageSetup", paperSize="9", orientation="landscape", fitToWidth="1", fitToHeight="1")
-    return sheet
+    grid.highlight(f"B{first}:N{last}", f'AND($B$8="READY",{matches})')
+    grid.validate(" ".join(inputs))
+    return grid.finish()
 
 
 def build(path: Path):
-    """Write three independent circuits with only switch A set to one."""
+    """Package the gate, adder and register sheets in a single workbook."""
     logic = worksheet(
         title="Logic gates", tag="01    /    GATES", outputs="LIVE OUTPUTS",
         columns=COLUMNS, headers=HEADERS, table=TRUTH_TABLE, formulas=circuit(),
@@ -143,4 +103,5 @@ def build(path: Path):
         formulas=full_adder_circuit(), lamps="H6 J6 N12 N13",
         footer="Try 1 + 1 + 0, then 1 + 0 + 1.   Which stage supplies the carry each time?",
     )
-    save(path, {"Logic": logic, "Adders": adders, "Full Adder": full}, styles())
+    save(path, {"Logic": logic, "Adders": adders, "Full Adder": full,
+                "Byte Adder": byte_sheet(), "Registers": register_sheet()}, styles())

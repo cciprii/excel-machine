@@ -11,6 +11,7 @@ from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
 from machine.board import FULL_INPUTS, INPUTS, adder_circuit, circuit, full_adder_circuit
+from machine.bytes import TICKS, byte_adder, registers
 from machine.workbook import build
 from machine.xlsx import MAIN, REL
 
@@ -28,7 +29,7 @@ class WorkbookTest(unittest.TestCase):
         links = {link.get("Id"): link.get("Target") for link in self.parts["xl/_rels/workbook.xml.rels"]}
         self.sheets = {entry.get("name"): self.parts["xl/" + links[entry.get(f"{{{REL}}}id")]]
                        for entry in self.parts["xl/workbook.xml"].find("{*}sheets")}
-        self.assertEqual(list(self.sheets), ["Logic", "Adders", "Full Adder"])
+        self.assertEqual(list(self.sheets), ["Logic", "Adders", "Full Adder", "Byte Adder", "Registers"])
 
     def test_command_builds_the_same_file(self):
         """Verify that the command-line entry point reproduces a direct build."""
@@ -55,7 +56,8 @@ class WorkbookTest(unittest.TestCase):
     def test_only_switches_are_editable_and_validated(self):
         """Check that protection and list validation target each sheet's switches."""
         formats = self.parts["xl/styles.xml"].find("{*}cellXfs")
-        for name, sheet in self.sheets.items():
+        for name in ("Logic", "Adders", "Full Adder"):
+            sheet = self.sheets[name]
             with self.subTest(sheet=name):
                 self.assertEqual(sheet.find("{*}sheetProtection").get("sheet"), "1")
                 unlocked = {c.get("r") for c in sheet.iter(f"{{{MAIN}}}c")
@@ -74,3 +76,31 @@ class WorkbookTest(unittest.TestCase):
         self.assertIsNotNone(rows)
         self.assertEqual(rows.findtext(".//{*}formula"),
                          'AND($B$8="READY",$B17=$B$6,$D17=$D$6,$F17=$F$6)')
+
+    def test_byte_sheets(self):
+        """Verify that every formula is shipped and only intended controls are unlocked."""
+        formats = self.parts["xl/styles.xml"].find("{*}cellXfs")
+        for name, signals, inputs in [
+            ("Byte Adder", byte_adder(), {"B6", "D6"}),
+            ("Registers", registers(), {f"{col}{row}" for col in "DFHJ" for row in TICKS}),
+        ]:
+            with self.subTest(sheet=name):
+                sheet = self.sheets[name]
+                self.assertEqual(sheet.find("{*}sheetProtection").get("sheet"), "1")
+                cells = list(sheet.iter(f"{{{MAIN}}}c"))
+                self.assertEqual(len(cells), len({c.get("r") for c in cells}))
+                self.assertEqual({c.get("r"): c.findtext("{*}f") for c in cells
+                                  if c.find("{*}f") is not None}, signals)
+                unlocked = {c.get("r") for c in cells
+                            if formats[int(c.get("s"))].find("{*}protection[@locked='0']") is not None}
+                self.assertEqual(unlocked, inputs)
+                rules = sheet.find("{*}dataValidations")
+                byte = rules.find("{*}dataValidation[@type='whole']")
+                self.assertEqual(byte.get("sqref"), "B6 D6" if name == "Byte Adder" else "D11:D18")
+                self.assertEqual([item.text for item in byte], ["0", "255"])
+                for rule in rules:
+                    self.assertEqual(rule.get("errorStyle"), "stop")
+                    self.assertEqual(rule.get("allowBlank"), "0")
+        bits = self.sheets["Registers"].find(".//{*}dataValidation[@type='list']")
+        self.assertEqual(bits.get("sqref"), "F11:F18 H11:H18 J11:J18")
+        self.assertEqual(bits.findtext("{*}formula1"), '"0,1"')

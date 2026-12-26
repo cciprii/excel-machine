@@ -1,6 +1,6 @@
 # Excel Machine user manual
 
-Use **Logic** to inspect gates, **[Adders](#5-add-two-bits)** to add two bits or **[Full Adder](#7-follow-the-carry)** to include an incoming carry. Each tab has independent switches.
+Use **Logic** to inspect gates, **[Adders](#5-add-two-bits)** to add two bits or **[Full Adder](#7-follow-the-carry)** to include an incoming carry. Each tab has independent switches. See the [byte adder and register guide](bytes.md) for the eight-bit circuits.
 
 ## 1. Set the switches
 
