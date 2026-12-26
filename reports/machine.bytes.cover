@@ -1,0 +1,96 @@
+    1: """Decode byte inputs, connect eight full-adders and clock two 8-bit registers."""
+
+    1: from .adders import HalfAdderPins, full_adder
+    1: from .gates import invert, nand, valid_bit
+
+    1: BIT_ROWS = range(12, 20)  # Least significant bit first
+    1: TICKS = range(11, 19)
+    1: BIT_COLUMNS = "DFHJLNPR"  # Most significant bit first on the register display
+       # Each clock edge samples data, load R0, load R1 and synchronous reset.
+    1: PROGRAM = (
+           (127, 1, 0, 0),
+           (1,   0, 1, 0),
+           (99,  0, 0, 0),
+           (128, 1, 0, 0),
+           (255, 1, 1, 0),
+           (42,  1, 1, 1),
+           (13,  0, 1, 0),
+           (7,   1, 0, 0),
+       )
+
+
+    1: def valid_byte(cell: str) -> str:
+           """Require a literal integer byte even when paste bypasses validation."""
+  162:     return (f"AND(ISNUMBER({cell}),NOT(_xlfn.ISFORMULA({cell})),"
+   81:             f"{cell}>=0,{cell}<=255,{cell}=INT({cell}))")
+
+
+    1: def input_bit(cell: str, bit: int) -> str:
+           """Decode one bit of an unsigned decimal input for the gate network."""
+ 1282:     return f"MOD(INT({cell}/{1 << bit}),2)"
+
+
+    1: def status(*checks: str) -> str:
+           """Report a bad input or an upstream failure without showing sheet errors."""
+   72:     return f'IFERROR(IF(AND({",".join(checks)}),"READY","INVALID"),"INVALID")'
+
+
+    1: def when_ready(state: str, expression: str) -> str:
+           """Blank an invalid signal with a dash, keeping it distinct from bit zero."""
+ 2337:     return f'IF({state}="READY",{expression},"-")'
+
+
+    1: def pins(row: int) -> HalfAdderPins:
+           """Locate a half-adder's three NAND probes, sum and carry on one row."""
+  896:     return HalfAdderPins(*(f"{col}{row}" for col in "FHJLN"))
+
+
+    1: def byte_adder() -> dict[str, str]:
+           """Ripple carry from bit 0 through bit 7, keeping the ninth bit separate."""
+    8:     signals = {}
+   72:     for bit, row in enumerate(BIT_ROWS):
+   64:         first, second = pins(24 + 2 * bit), pins(25 + 2 * bit)
+   64:         signals[f"D{row}"] = input_bit("B6", bit)
+   64:         signals[f"F{row}"] = input_bit("D6", bit)
+   64:         signals[f"H{row}"] = f"L{row - 1}" if bit else "0"
+  128:         signals.update(full_adder(f"D{row}", f"F{row}", f"H{row}", first=first,
+   64:                                   second=second, carry_out=f"L{row}"))
+   64:         signals[f"J{row}"] = second.sum_bit
+           # Display conversion only. Neither operand is used to calculate these readouts.
+   80:     signals["F6"] = "&".join(f"J{row}" for row in reversed(BIT_ROWS))
+    8:     signals["J6"] = "SUMPRODUCT(J12:J19,N12:N19)"
+    8:     signals["L6"] = "L19"
+    8:     signals["N6"] = "J6+256*L6"
+ 1000:     formulas = {address: when_ready("$B$8", value) for address, value in signals.items()}
+    8:     formulas["B8"] = status(valid_byte("B6"), valid_byte("D6"))
+    8:     return formulas
+
+
+    1: def register_bit(data: str, previous: str, load: str, reset: str) -> str:
+           """Select incoming or held data with NAND gates, then apply active-high reset."""
+ 1153:     selected = nand(nand(load, data), nand(invert(load), previous))
+ 1153:     return invert(nand(selected, invert(reset)))
+
+
+    1: def registers() -> dict[str, str]:
+           """Build a finite clock trace with simultaneous writes and a zero initial state."""
+    8:     formulas = {}
+   72:     for tick, row in enumerate(TICKS):
+  320:         inputs = [valid_byte(f"D{row}"), *(valid_bit(f"{col}{row}") for col in "FHJ")]
+   64:         if tick:
+   56:             inputs.append(f'P{row - 1}="READY"')
+   64:         formulas[f"P{row}"] = status(*inputs)
+  192:         for start, load, output in [(24, "F", "L"), (35, "H", "N")]:
+  128:             bits = []
+ 1152:             for bit, col in enumerate(reversed(BIT_COLUMNS)):
+ 1024:                 address = f"{col}{start + tick}"
+ 1024:                 previous = f"{col}{start + tick - 1}" if tick else "0"
+ 1024:                 next_bit = register_bit(input_bit(f"D{row}", bit), previous, f"{load}{row}", f"J{row}")
+ 1024:                 formulas[address] = when_ready(f"P{row}", next_bit)
+ 1024:                 bits.append(f"{address}*{1 << bit}")
+  128:             formulas[f"{output}{row}"] = when_ready(f"P{row}", "+".join(bits))
+    8:     formulas["N6"] = "P18"
+   24:     for binary, decimal, last, source in [("B6", "F6", 31, "L18"), ("H6", "L6", 42, "N18")]:
+  160:         formulas[binary] = when_ready("N6", "&".join(f"{col}{last}" for col in BIT_COLUMNS))
+   16:         formulas[decimal] = when_ready("N6", source)
+    8:     return formulas

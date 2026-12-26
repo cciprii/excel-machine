@@ -142,3 +142,106 @@ class CalcTest(unittest.TestCase):
                         self.book.calculateAll()
                         self.assertEqual(cell("B8").String, "READY")
                         self.assertEqual(cell(result).String, restored)
+
+    def test_all_byte_sums(self):
+        """Recalculate all 65,536 operand pairs and check every result field."""
+        cell = self.book.Sheets.getByName("Byte Adder").getCellRangeByName
+        a, b = cell("B6"), cell("D6")
+        display = cell("F6:N6")
+        for x in range(256):
+            a.Value = x
+            for y in range(256):
+                b.Value = y
+                row = display.DataArray[0]
+                carry, low = divmod(x + y, 256)
+                self.assertEqual((row[0], row[4], row[6], row[8]),
+                                 (f"{low:08b}", low, carry, x + y), (x, y))
+
+    def test_byte_carries_and_stages(self):
+        """Follow both half-adders and the outgoing carry across byte boundaries."""
+        cell = self.book.Sheets.getByName("Byte Adder").getCellRangeByName
+        for a, b in [(0, 0), (127, 1), (255, 1), (85, 170), (255, 255)]:
+            cell("B6").Value, cell("D6").Value = a, b
+            carry = 0
+            for bit in range(8):
+                x, y = (a >> bit) & 1, (b >> bit) & 1
+                outgoing, low = divmod(x + y + carry, 2)
+                self.assertEqual([cell(f"{col}{12+bit}").Value for col in "DFHJL"],
+                                 [x, y, carry, low, outgoing])
+                for stage, (left, right) in enumerate([(x, y), (x ^ y, carry)]):
+                    p = 1 - (left & right)
+                    probes = [p, 1 - (left & p), 1 - (right & p), left ^ right, left & right]
+                    self.assertEqual([cell(f"{col}{24 + 2*bit + stage}").Value for col in "FHJLN"], probes)
+                carry = outgoing
+
+    def test_invalid_byte_inputs(self):
+        """A bypassed input rule must disable the entire ripple chain until repaired."""
+        cell = self.book.Sheets.getByName("Byte Adder").getCellRangeByName
+        cell("B6").Value = cell("D6").Value = 1
+        for address in ("B6", "D6"):
+            for field, value in [("String", ""), ("String", "123"), ("Value", -1),
+                                 ("Value", 256), ("Value", 1.5), ("Formula", "=1/0"), ("Formula", "=2")]:
+                with self.subTest(address=address, value=value):
+                    setattr(cell(address), field, value)
+                    self.assertEqual(cell("B8").String, "INVALID")
+                    for output in ("F6", "J6", "L6", "N6", "D12", "H19", "N39"):
+                        self.assertEqual(cell(output).String, "-")
+                    cell(address).Value = 1
+                    self.assertEqual(cell("N6").String, "2")
+
+    def test_register_transitions(self):
+        """Test all control combinations and each bit of both registers after every tick."""
+        cell = self.book.Sheets.getByName("Registers").getCellRangeByName
+        # Restore the editable controls so other tests can inspect the shipped example.
+        for col in "DFHJ":
+            target = cell(f"{col}11:{col}18")
+            self.addCleanup(target.setDataArray, target.DataArray)
+        controls = list(product((0, 1), repeat=3))
+        for offset in range(8):
+            r0 = r1 = 0
+            for tick in range(8):
+                row = tick + 11
+                data = (37 * tick + 71 * offset) % 256
+                load0, load1, reset = controls[(tick + offset) % 8]
+                for col, value in zip("DFHJ", (data, load0, load1, reset), strict=True):
+                    cell(f"{col}{row}").Value = value
+                if reset:
+                    r0 = r1 = 0
+                else:
+                    if load0:
+                        r0 = data
+                    if load1:
+                        r1 = data
+                self.assertEqual(cell(f"P{row}").String, "READY")
+                for col, start, state in [("L", 24, r0), ("N", 35, r1)]:
+                    self.assertEqual(cell(f"{col}{row}").String, str(state))
+                    bits = "".join(cell(f"{c}{start+tick}").String for c in "DFHJLNPR")
+                    self.assertEqual(bits, f"{state:08b}")
+            self.assertEqual([cell(c + "6").String for c in "BFHL"],
+                             [f"{r0:08b}", str(r0), f"{r1:08b}", str(r1)])
+
+    def test_register_trace_and_recovery(self):
+        """Verify the example program, history edits and invalid-row propagation."""
+        cell = self.book.Sheets.getByName("Registers").getCellRangeByName
+        expected = [(127, 0), (127, 1), (127, 1), (128, 1), (255, 255), (0, 0), (0, 13), (7, 13)]
+        for row, pair in enumerate(expected, 11):
+            self.assertEqual((cell(f"L{row}").Value, cell(f"N{row}").Value), pair)
+        cell("F13").Value = 1
+        self.assertEqual(cell("L13").String, "99")
+        cell("F13").Value = 0
+        for col in "DFHJ":
+            target = cell(col + "13")
+            original = target.Value
+            for field, bad in [("Value", 256 if col == "D" else 2), ("Value", -1), ("Value", 0.5),
+                               ("String", ""), ("String", "1"), ("Formula", "=1"), ("Formula", "=1/0")]:
+                with self.subTest(col=col, bad=bad):
+                    setattr(target, field, bad)
+                    self.assertEqual(cell("P12").String, "READY")
+                    self.assertEqual(cell("L12").String, "127")
+                    for address in ("P13", "P18", "N6"):
+                        self.assertEqual(cell(address).String, "INVALID")
+                    for address in ("B6", "L13", "N18", "R26", "D42"):
+                        self.assertEqual(cell(address).String, "-")
+                    target.Value = original
+                    self.assertEqual(cell("N6").String, "READY")
+                    self.assertEqual(cell("L13").String, "127")

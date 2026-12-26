@@ -12,44 +12,44 @@
 
     1: def xml(root):
            """Serialize a complete XML part."""
-   40:     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+   60:     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
     1: def relationships(*links):
            """Assign the relationship IDs in the order each part references them."""
-   10:     root = ET.Element("Relationships", xmlns=f"{PACKAGE}/relationships")
-   35:     for number, (kind, target) in enumerate(links, 1):
-   25:         ET.SubElement(root, "Relationship", Id=f"rId{number}", Type=f"{REL}/{kind}", Target=target)
-   10:     return xml(root)
+   12:     root = ET.Element("Relationships", xmlns=f"{PACKAGE}/relationships")
+   54:     for number, (kind, target) in enumerate(links, 1):
+   42:         ET.SubElement(root, "Relationship", Id=f"rId{number}", Type=f"{REL}/{kind}", Target=target)
+   12:     return xml(root)
 
 
     1: def save(path: Path, worksheets: dict[str, ET.Element], styles: ET.Element):
            """Package named worksheets and shared styles with reproducible timestamps."""
-    5:     types = ET.Element("Types", xmlns=f"{PACKAGE}/content-types")
-    5:     ET.SubElement(types, "Default", Extension="rels", ContentType="application/vnd.openxmlformats-package.relationships+xml")
-    5:     ET.SubElement(types, "Default", Extension="xml", ContentType="application/xml")
-   15:     for part, kind in [("workbook", "sheet.main"), ("styles", "styles")]:
-   10:         ET.SubElement(types, "Override", PartName=f"/xl/{part}.xml", ContentType=f"{MIME}{kind}+xml")
+    6:     types = ET.Element("Types", xmlns=f"{PACKAGE}/content-types")
+    6:     ET.SubElement(types, "Default", Extension="rels", ContentType="application/vnd.openxmlformats-package.relationships+xml")
+    6:     ET.SubElement(types, "Default", Extension="xml", ContentType="application/xml")
+   18:     for part, kind in [("workbook", "sheet.main"), ("styles", "styles")]:
+   12:         ET.SubElement(types, "Override", PartName=f"/xl/{part}.xml", ContentType=f"{MIME}{kind}+xml")
 
-    5:     book = ET.Element("workbook", xmlns=MAIN, attrib={"xmlns:r": REL})
-    5:     sheets = ET.SubElement(book, "sheets")
-    5:     links = []
-    5:     parts = {}
-   20:     for number, (name, sheet) in enumerate(worksheets.items(), 1):
-   15:         target = f"worksheets/sheet{number}.xml"
-   15:         ET.SubElement(sheets, "sheet", name=name, sheetId=str(number), attrib={"r:id": f"rId{number}"})
-   15:         ET.SubElement(types, "Override", PartName=f"/xl/{target}", ContentType=f"{MIME}worksheet+xml")
-   15:         links.append(("worksheet", target))
-   15:         parts[f"xl/{target}"] = xml(sheet)
-    5:     ET.SubElement(book, "calcPr", calcMode="auto", fullCalcOnLoad="1")
+    6:     book = ET.Element("workbook", xmlns=MAIN, attrib={"xmlns:r": REL})
+    6:     sheets = ET.SubElement(book, "sheets")
+    6:     links = []
+    6:     parts = {}
+   36:     for number, (name, sheet) in enumerate(worksheets.items(), 1):
+   30:         target = f"worksheets/sheet{number}.xml"
+   30:         ET.SubElement(sheets, "sheet", name=name, sheetId=str(number), attrib={"r:id": f"rId{number}"})
+   30:         ET.SubElement(types, "Override", PartName=f"/xl/{target}", ContentType=f"{MIME}worksheet+xml")
+   30:         links.append(("worksheet", target))
+   30:         parts[f"xl/{target}"] = xml(sheet)
+    6:     ET.SubElement(book, "calcPr", calcMode="auto", fullCalcOnLoad="1")
 
-   10:     parts.update({
-    5:         "[Content_Types].xml": xml(types),
-    5:         "_rels/.rels": relationships(("officeDocument", "xl/workbook.xml")),
-    5:         "xl/workbook.xml": xml(book),
-    5:         "xl/_rels/workbook.xml.rels": relationships(*links, ("styles", "styles.xml")),
-    5:         "xl/styles.xml": xml(styles),
+   12:     parts.update({
+    6:         "[Content_Types].xml": xml(types),
+    6:         "_rels/.rels": relationships(("officeDocument", "xl/workbook.xml")),
+    6:         "xl/workbook.xml": xml(book),
+    6:         "xl/_rels/workbook.xml.rels": relationships(*links, ("styles", "styles.xml")),
+    6:         "xl/styles.xml": xml(styles),
            })
-   10:     with ZipFile(path, "w") as archive:
-   45:         for name, data in parts.items():
-   40:             archive.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)
+   12:     with ZipFile(path, "w") as archive:
+   66:         for name, data in parts.items():
+   60:             archive.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)

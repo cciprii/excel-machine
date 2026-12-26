@@ -28,6 +28,9 @@ THEME = {
     "probe_label": (INK, ICE, 10, True, "center"),
     "probe": (INK, ICE, 17, True, "center"),
     "bit": (INK, ICE, 12, False, "center"),
+    "switch": (INK, AMBER, 13, True, "center"),
+    "word": (MINT, INK, 18, True, "center"),
+    "value": (WHITE, NAVY, 13, True, "center"),
 }
 STYLE = {name: str(i) for i, name in enumerate(THEME)}
 
@@ -52,13 +55,13 @@ def styles():
         ET.SubElement(font, "name", val="Calibri")
         fill = ET.SubElement(ET.SubElement(fills, "fill"), "patternFill", patternType="solid")
         ET.SubElement(fill, "fgColor", rgb="FF" + bg)
-        fmt = ET.SubElement(formats, "xf", xfId="0", numFmtId="1" if name in ("lamp", "probe") else "0",
+        fmt = ET.SubElement(formats, "xf", xfId="0", numFmtId="1" if name in ("lamp", "probe", "bit", "value") else "0",
                             applyNumberFormat="1", borderId="0",
                             fontId=STYLE[name], fillId=str(len(fills) - 1),
                             applyFont="1", applyFill="1", applyAlignment="1")
         ET.SubElement(fmt, "alignment", horizontal=align, vertical="center",
                       indent="0" if align == "center" else "1")
-        if name == "input":
+        if name in ("input", "switch"):
             fmt.set("applyProtection", "1")
             ET.SubElement(fmt, "protection", locked="0")
     fills.set("count", str(len(fills)))
