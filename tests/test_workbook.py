@@ -29,7 +29,8 @@ class WorkbookTest(unittest.TestCase):
         links = {link.get("Id"): link.get("Target") for link in self.parts["xl/_rels/workbook.xml.rels"]}
         self.sheets = {entry.get("name"): self.parts["xl/" + links[entry.get(f"{{{REL}}}id")]]
                        for entry in self.parts["xl/workbook.xml"].find("{*}sheets")}
-        self.assertEqual(list(self.sheets), ["Logic", "Adders", "Full Adder", "Byte Adder", "Registers"])
+        self.assertEqual(list(self.sheets),
+                         ["Logic", "Adders", "Full Adder", "Byte Adder", "Registers", "Subtraction"])
 
     def test_command_builds_the_same_file(self):
         """Verify that the command-line entry point reproduces a direct build."""
@@ -82,6 +83,7 @@ class WorkbookTest(unittest.TestCase):
         formats = self.parts["xl/styles.xml"].find("{*}cellXfs")
         for name, signals, inputs in [
             ("Byte Adder", byte_adder(), {"B6", "D6"}),
+            ("Subtraction", byte_adder(subtract=True), {"B6", "D6"}),
             ("Registers", registers(), {f"{col}{row}" for col in "DFHJ" for row in TICKS}),
         ]:
             with self.subTest(sheet=name):
@@ -96,7 +98,7 @@ class WorkbookTest(unittest.TestCase):
                 self.assertEqual(unlocked, inputs)
                 rules = sheet.find("{*}dataValidations")
                 byte = rules.find("{*}dataValidation[@type='whole']")
-                self.assertEqual(byte.get("sqref"), "B6 D6" if name == "Byte Adder" else "D11:D18")
+                self.assertEqual(byte.get("sqref"), "D11:D18" if name == "Registers" else "B6 D6")
                 self.assertEqual([item.text for item in byte], ["0", "255"])
                 for rule in rules:
                     self.assertEqual(rule.get("errorStyle"), "stop")

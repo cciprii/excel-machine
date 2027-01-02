@@ -1,6 +1,6 @@
 # Byte adder and registers
 
-These worksheets run independently. You can experiment with clock signals without changing the two operands on **Byte Adder**. Both circuits run in cells. Python builds the workbook and tests it.
+These worksheets run independently. You can experiment with clock signals without changing the two operands on **Byte Adder**. The [Subtraction worksheet](subtraction.md) reuses the same eight full-adders. All circuits run in cells. Python builds the workbook and tests it.
 
 ## 1. Follow a carry through eight bits
 

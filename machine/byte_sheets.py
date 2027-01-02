@@ -11,35 +11,50 @@ def headings(grid, row, labels, columns=COLUMNS):
         grid.cell(f"{col}{row}", "label", label)
 
 
-def byte_sheet():
-    """Lay out unsigned addition, one row per bit and two probe rows per bit."""
+def byte_sheet(*, subtract=False):
+    """Show the shared adder with operation-specific signals and readouts."""
     heights = [10, 42, 8, 24, 21, 40, 6, 25, 9, 24, 22] + [23] * 8
     heights += [28, 8, 25, 22] + [22] * 16
-    grid = Grid(byte_adder(), heights, [3] + [14, 2] * 7)
+    grid = Grid(byte_adder(subtract=subtract), heights, [3] + [14, 2] * 7)
     cell = grid.cell
-    cell("B2:J2", "title", "Excel Machine   /   Byte adder")
-    cell("K2:N2", "tag", "04    /    ARITHMETIC")
+    title = "Subtraction" if subtract else "Byte adder"
+    tag = "06" if subtract else "04"
+    cell("B2:J2", "title", f"Excel Machine   /   {title}")
+    cell("K2:N2", "tag", f"{tag}    /    ARITHMETIC")
     cell("B4:D4", "section", "UNSIGNED INPUTS")
-    cell("F4:N4", "section", "8-BIT RESULT    /    Carry out is the ninth bit")
+    caption = "A − B    /    Borrow is 1 when A is less than B" if subtract else "8-BIT RESULT    /    Carry out is the ninth bit"
+    cell("F4:N4", "section", caption)
     cell("B5", "input_label", "A")
     cell("D5", "input_label", "B")
     cell("F5:H5", "label", "BINARY")
-    headings(grid, 5, ("BYTE", "CARRY", "TOTAL"), "JLN")
-    cell("B6", "input", 127)
-    cell("D6", "input", 1)
+    labels = ("BYTE", "BORROW", "EXACT") if subtract else ("BYTE", "CARRY", "TOTAL")
+    headings(grid, 5, labels, "JLN")
+    cell("B6", "input", 9 if subtract else 127)
+    cell("D6", "input", 3 if subtract else 1)
     cell("F6:H6", "word")
     for col in "JLN":
         cell(col + "6", "lamp")
     cell("B8", "state")
-    cell("D8:N8", "help", "Enter whole numbers from 0 to 255.   Try changing A from 127 to 255.")
-    cell("B10:N10", "section", "CARRY TRACE    /    Each carry out feeds the next row, starting with bit 0")
-    headings(grid, 11, ("BIT", "A", "B", "CARRY IN", "SUM", "CARRY OUT", "WEIGHT"))
+    if subtract:
+        cell("D8:N8", "help", "Enter whole numbers from 0 to 255.   Swap 9 and 3 to see a borrow.")
+        cell("B10:N10", "section", "CARRY TRACE    /    Invert each bit of B and start with carry in = 1")
+    else:
+        cell("D8:N8", "help", "Enter whole numbers from 0 to 255.   Try changing A from 127 to 255.")
+        cell("B10:N10", "section", "CARRY TRACE    /    Each carry out feeds the next row, starting with bit 0")
+    headings(grid, 11, ("BIT", "A", "NOT B" if subtract else "B", "CARRY IN", "SUM", "CARRY OUT", "WEIGHT"))
     for bit, row in enumerate(BIT_ROWS):
         cell(f"B{row}", "label", bit)
         for col in "DFHJL":
             cell(f"{col}{row}", "value" if col == "J" else "bit")
         cell(f"N{row}", "bit", 1 << bit)
-    cell("B20:N20", "help", "Read SUM from bottom to top.   The last carry is 1 when the total exceeds 255.")
+    if subtract:
+        cell("B20", "label", "ZERO")
+        cell("D20", "value")
+        cell("F20", "label", "CARRY OUT")
+        cell("H20", "value")
+        cell("J20:N20", "help", "Borrow is the inverse of carry out.")
+    else:
+        cell("B20:N20", "help", "Read SUM from bottom to top.   The last carry is 1 when the total exceeds 255.")
     cell("B22:N22", "section", "GATE TRACE    /    Two half-adders per bit, in execution order")
     headings(grid, 23, ("BIT", "STAGE", "P", "Q", "R", "SUM", "CARRY"))
     for i in range(16):
@@ -48,7 +63,7 @@ def byte_sheet():
         cell(f"D{row}", "bit", i % 2 + 1)
         for col in "FHJLN":
             cell(f"{col}{row}", "bit")
-    grid.highlight("L6 H12:H19 L12:L19 N24:N39")
+    grid.highlight("L6 H12:H19 L12:L19 N24:N39" + (" D20 H20" if subtract else ""))
     grid.validate("B6 D6", byte=True)
     return grid.finish()
 

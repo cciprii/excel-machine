@@ -1,4 +1,4 @@
-"""Decode byte inputs, connect eight full-adders and clock two 8-bit registers."""
+"""Decode byte inputs, add or subtract with eight full-adders and clock two 8-bit registers."""
 
 from .adders import HalfAdderPins, full_adder
 from .gates import invert, nand, valid_bit
@@ -45,22 +45,36 @@ def pins(row: int) -> HalfAdderPins:
     return HalfAdderPins(*(f"{col}{row}" for col in "FHJLN"))
 
 
-def byte_adder() -> dict[str, str]:
-    """Ripple carry from bit 0 through bit 7, keeping the ninth bit separate."""
+def byte_adder(*, subtract: bool = False) -> dict[str, str]:
+    """Ripple carry through eight full-adders, optionally computing A + NOT B + 1.
+
+    In subtraction mode, a missing final carry means unsigned borrow. The
+    physical result is always the low byte, even when the exact difference
+    falls outside the signed eight-bit range.
+    """
     signals = {}
+    carry_in = "1" if subtract else "0"
     for bit, row in enumerate(BIT_ROWS):
         first, second = pins(24 + 2 * bit), pins(25 + 2 * bit)
         signals[f"D{row}"] = input_bit("B6", bit)
-        signals[f"F{row}"] = input_bit("D6", bit)
-        signals[f"H{row}"] = f"L{row - 1}" if bit else "0"
+        b = input_bit("D6", bit)
+        signals[f"F{row}"] = invert(b) if subtract else b
+        signals[f"H{row}"] = carry_in
         signals.update(full_adder(f"D{row}", f"F{row}", f"H{row}", first=first,
                                   second=second, carry_out=f"L{row}"))
         signals[f"J{row}"] = second.sum_bit
+        carry_in = f"L{row}"
     # Display conversion only. Neither operand is used to calculate these readouts.
     signals["F6"] = "&".join(f"J{row}" for row in reversed(BIT_ROWS))
     signals["J6"] = "SUMPRODUCT(J12:J19,N12:N19)"
-    signals["L6"] = "L19"
-    signals["N6"] = "J6+256*L6"
+    if subtract:
+        signals["L6"] = invert("L19")
+        signals["N6"] = "J6-256*L6"
+        signals["D20"] = "--NOT(OR(J12:J19))"
+        signals["H20"] = "L19"
+    else:
+        signals["L6"] = "L19"
+        signals["N6"] = "J6+256*L6"
     formulas = {address: when_ready("$B$8", value) for address, value in signals.items()}
     formulas["B8"] = status(valid_byte("B6"), valid_byte("D6"))
     return formulas

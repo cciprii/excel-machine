@@ -84,7 +84,7 @@ def worksheet(*, title, tag, outputs, footer, columns, headers, table, formulas,
 
 
 def build(path: Path):
-    """Package the gate, adder and register sheets in a single workbook."""
+    """Package the gate, arithmetic and register sheets in a single workbook."""
     logic = worksheet(
         title="Logic gates", tag="01    /    GATES", outputs="LIVE OUTPUTS",
         columns=COLUMNS, headers=HEADERS, table=TRUTH_TABLE, formulas=circuit(),
@@ -104,4 +104,5 @@ def build(path: Path):
         footer="Try 1 + 1 + 0, then 1 + 0 + 1.   Which stage supplies the carry each time?",
     )
     save(path, {"Logic": logic, "Adders": adders, "Full Adder": full,
-                "Byte Adder": byte_sheet(), "Registers": register_sheet()}, styles())
+                "Byte Adder": byte_sheet(), "Registers": register_sheet(),
+                "Subtraction": byte_sheet(subtract=True)}, styles())

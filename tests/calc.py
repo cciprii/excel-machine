@@ -157,6 +157,35 @@ class CalcTest(unittest.TestCase):
                 self.assertEqual((row[0], row[4], row[6], row[8]),
                                  (f"{low:08b}", low, carry, x + y), (x, y))
 
+    def test_all_byte_differences(self):
+        """Check byte, binary, borrow, exact difference, zero and carry for 65,536 pairs."""
+        cell = self.book.Sheets.getByName("Subtraction").getCellRangeByName
+        a, b = cell("B6"), cell("D6")
+        display, flags = cell("F6:N6"), cell("D20:H20")
+        for x in range(256):
+            a.Value = x
+            for y in range(256):
+                b.Value = y
+                row = display.DataArray[0]
+                zero, *_, carry = flags.DataArray[0]
+                low = (x - y) % 256
+                self.assertEqual((row[0], row[4], row[6], row[8], zero, carry),
+                                 (f"{low:08b}", low, int(x < y), x - y, int(x == y), int(x >= y)),
+                                 (x, y))
+
+    def test_subtraction_trace(self):
+        """Inspect the inverted byte and the carry through each of the eight stages."""
+        cell = self.book.Sheets.getByName("Subtraction").getCellRangeByName
+        for a, b in [(9, 3), (3, 9), (0, 0), (0, 255), (255, 0), (255, 255)]:
+            cell("B6").Value, cell("D6").Value = a, b
+            carry = 1
+            for bit in range(8):
+                x, y = (a >> bit) & 1, 1 - ((b >> bit) & 1)
+                outgoing, low = divmod(x + y + carry, 2)
+                values = [cell(f"{col}{12 + bit}").String for col in "DFHJL"]
+                self.assertEqual(values, list(map(str, (x, y, carry, low, outgoing))))
+                carry = outgoing
+
     def test_byte_carries_and_stages(self):
         """Follow both half-adders and the outgoing carry across byte boundaries."""
         cell = self.book.Sheets.getByName("Byte Adder").getCellRangeByName
@@ -176,18 +205,22 @@ class CalcTest(unittest.TestCase):
 
     def test_invalid_byte_inputs(self):
         """A bypassed input rule must disable the entire ripple chain until repaired."""
-        cell = self.book.Sheets.getByName("Byte Adder").getCellRangeByName
-        cell("B6").Value = cell("D6").Value = 1
-        for address in ("B6", "D6"):
-            for field, value in [("String", ""), ("String", "123"), ("Value", -1),
-                                 ("Value", 256), ("Value", 1.5), ("Formula", "=1/0"), ("Formula", "=2")]:
-                with self.subTest(address=address, value=value):
-                    setattr(cell(address), field, value)
-                    self.assertEqual(cell("B8").String, "INVALID")
-                    for output in ("F6", "J6", "L6", "N6", "D12", "H19", "N39"):
-                        self.assertEqual(cell(output).String, "-")
-                    cell(address).Value = 1
-                    self.assertEqual(cell("N6").String, "2")
+        for name, result in [("Byte Adder", "2"), ("Subtraction", "0")]:
+            cell = self.book.Sheets.getByName(name).getCellRangeByName
+            cell("B6").Value = cell("D6").Value = 1
+            outputs = ["F6", "J6", "L6", "N6", "D12", "H19", "N39"]
+            if name == "Subtraction":
+                outputs.extend(["D20", "H20"])
+            for address in ("B6", "D6"):
+                for field, value in [("String", ""), ("String", "123"), ("Value", -1),
+                                     ("Value", 256), ("Value", 1.5), ("Formula", "=1/0"), ("Formula", "=2")]:
+                    with self.subTest(sheet=name, address=address, value=value):
+                        setattr(cell(address), field, value)
+                        self.assertEqual(cell("B8").String, "INVALID")
+                        for output in outputs:
+                            self.assertEqual(cell(output).String, "-")
+                        cell(address).Value = 1
+                        self.assertEqual(cell("N6").String, result)
 
     def test_register_transitions(self):
         """Test all control combinations and each bit of both registers after every tick."""
