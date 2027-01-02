@@ -3,12 +3,12 @@
 
     1: def nand(a: str, b: str) -> str:
            """Return a numeric bit. Both operands must already be validated bits."""
- 9153:     return f"--NOT(AND({a},{b}))"
+10170:     return f"--NOT(AND({a},{b}))"
 
 
     1: def invert(a: str) -> str:
            """Tie both inputs of one NAND gate to the same signal."""
- 3787:     return nand(a, a)
+ 4156:     return nand(a, a)
 
 
     1: def valid_bit(cell: str) -> str:

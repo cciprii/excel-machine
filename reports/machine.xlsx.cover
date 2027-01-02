@@ -12,14 +12,14 @@
 
     1: def xml(root):
            """Serialize a complete XML part."""
-   60:     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+   66:     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
     1: def relationships(*links):
            """Assign the relationship IDs in the order each part references them."""
    12:     root = ET.Element("Relationships", xmlns=f"{PACKAGE}/relationships")
-   54:     for number, (kind, target) in enumerate(links, 1):
-   42:         ET.SubElement(root, "Relationship", Id=f"rId{number}", Type=f"{REL}/{kind}", Target=target)
+   60:     for number, (kind, target) in enumerate(links, 1):
+   48:         ET.SubElement(root, "Relationship", Id=f"rId{number}", Type=f"{REL}/{kind}", Target=target)
    12:     return xml(root)
 
 
@@ -35,12 +35,12 @@
     6:     sheets = ET.SubElement(book, "sheets")
     6:     links = []
     6:     parts = {}
-   36:     for number, (name, sheet) in enumerate(worksheets.items(), 1):
-   30:         target = f"worksheets/sheet{number}.xml"
-   30:         ET.SubElement(sheets, "sheet", name=name, sheetId=str(number), attrib={"r:id": f"rId{number}"})
-   30:         ET.SubElement(types, "Override", PartName=f"/xl/{target}", ContentType=f"{MIME}worksheet+xml")
-   30:         links.append(("worksheet", target))
-   30:         parts[f"xl/{target}"] = xml(sheet)
+   42:     for number, (name, sheet) in enumerate(worksheets.items(), 1):
+   36:         target = f"worksheets/sheet{number}.xml"
+   36:         ET.SubElement(sheets, "sheet", name=name, sheetId=str(number), attrib={"r:id": f"rId{number}"})
+   36:         ET.SubElement(types, "Override", PartName=f"/xl/{target}", ContentType=f"{MIME}worksheet+xml")
+   36:         links.append(("worksheet", target))
+   36:         parts[f"xl/{target}"] = xml(sheet)
     6:     ET.SubElement(book, "calcPr", calcMode="auto", fullCalcOnLoad="1")
 
    12:     parts.update({
@@ -51,5 +51,5 @@
     6:         "xl/styles.xml": xml(styles),
            })
    12:     with ZipFile(path, "w") as archive:
-   66:         for name, data in parts.items():
-   60:             archive.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)
+   72:         for name, data in parts.items():
+   66:             archive.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)

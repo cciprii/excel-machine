@@ -1,4 +1,4 @@
-    1: """Decode byte inputs, connect eight full-adders and clock two 8-bit registers."""
+    1: """Decode byte inputs, add or subtract with eight full-adders and clock two 8-bit registers."""
 
     1: from .adders import HalfAdderPins, full_adder
     1: from .gates import invert, nand, valid_bit
@@ -21,49 +21,63 @@
 
     1: def valid_byte(cell: str) -> str:
            """Require a literal integer byte even when paste bypasses validation."""
-  162:     return (f"AND(ISNUMBER({cell}),NOT(_xlfn.ISFORMULA({cell})),"
-   81:             f"{cell}>=0,{cell}<=255,{cell}=INT({cell}))")
+  198:     return (f"AND(ISNUMBER({cell}),NOT(_xlfn.ISFORMULA({cell})),"
+   99:             f"{cell}>=0,{cell}<=255,{cell}=INT({cell}))")
 
 
     1: def input_bit(cell: str, bit: int) -> str:
            """Decode one bit of an unsigned decimal input for the gate network."""
- 1282:     return f"MOD(INT({cell}/{1 << bit}),2)"
+ 1434:     return f"MOD(INT({cell}/{1 << bit}),2)"
 
 
     1: def status(*checks: str) -> str:
            """Report a bad input or an upstream failure without showing sheet errors."""
-   72:     return f'IFERROR(IF(AND({",".join(checks)}),"READY","INVALID"),"INVALID")'
+   81:     return f'IFERROR(IF(AND({",".join(checks)}),"READY","INVALID"),"INVALID")'
 
 
     1: def when_ready(state: str, expression: str) -> str:
            """Blank an invalid signal with a dash, keeping it distinct from bit zero."""
- 2337:     return f'IF({state}="READY",{expression},"-")'
+ 3481:     return f'IF({state}="READY",{expression},"-")'
 
 
     1: def pins(row: int) -> HalfAdderPins:
            """Locate a half-adder's three NAND probes, sum and carry on one row."""
-  896:     return HalfAdderPins(*(f"{col}{row}" for col in "FHJLN"))
+ 1904:     return HalfAdderPins(*(f"{col}{row}" for col in "FHJLN"))
 
 
-    1: def byte_adder() -> dict[str, str]:
-           """Ripple carry from bit 0 through bit 7, keeping the ninth bit separate."""
-    8:     signals = {}
-   72:     for bit, row in enumerate(BIT_ROWS):
-   64:         first, second = pins(24 + 2 * bit), pins(25 + 2 * bit)
-   64:         signals[f"D{row}"] = input_bit("B6", bit)
-   64:         signals[f"F{row}"] = input_bit("D6", bit)
-   64:         signals[f"H{row}"] = f"L{row - 1}" if bit else "0"
-  128:         signals.update(full_adder(f"D{row}", f"F{row}", f"H{row}", first=first,
-   64:                                   second=second, carry_out=f"L{row}"))
-   64:         signals[f"J{row}"] = second.sum_bit
+    1: def byte_adder(*, subtract: bool = False) -> dict[str, str]:
+           """Ripple carry through eight full-adders, optionally computing A + NOT B + 1.
+
+           In subtraction mode, a missing final carry means unsigned borrow. The
+           physical result is always the low byte, even when the exact difference
+           falls outside the signed eight-bit range.
+           """
+   17:     signals = {}
+   17:     carry_in = "1" if subtract else "0"
+  153:     for bit, row in enumerate(BIT_ROWS):
+  136:         first, second = pins(24 + 2 * bit), pins(25 + 2 * bit)
+  136:         signals[f"D{row}"] = input_bit("B6", bit)
+  136:         b = input_bit("D6", bit)
+  136:         signals[f"F{row}"] = invert(b) if subtract else b
+  136:         signals[f"H{row}"] = carry_in
+  272:         signals.update(full_adder(f"D{row}", f"F{row}", f"H{row}", first=first,
+  136:                                   second=second, carry_out=f"L{row}"))
+  136:         signals[f"J{row}"] = second.sum_bit
+  136:         carry_in = f"L{row}"
            # Display conversion only. Neither operand is used to calculate these readouts.
-   80:     signals["F6"] = "&".join(f"J{row}" for row in reversed(BIT_ROWS))
-    8:     signals["J6"] = "SUMPRODUCT(J12:J19,N12:N19)"
-    8:     signals["L6"] = "L19"
-    8:     signals["N6"] = "J6+256*L6"
- 1000:     formulas = {address: when_ready("$B$8", value) for address, value in signals.items()}
-    8:     formulas["B8"] = status(valid_byte("B6"), valid_byte("D6"))
-    8:     return formulas
+  170:     signals["F6"] = "&".join(f"J{row}" for row in reversed(BIT_ROWS))
+   17:     signals["J6"] = "SUMPRODUCT(J12:J19,N12:N19)"
+   17:     if subtract:
+    8:         signals["L6"] = invert("L19")
+    8:         signals["N6"] = "J6-256*L6"
+    8:         signals["D20"] = "--NOT(OR(J12:J19))"
+    8:         signals["H20"] = "L19"
+           else:
+    9:         signals["L6"] = "L19"
+    9:         signals["N6"] = "J6+256*L6"
+ 2141:     formulas = {address: when_ready("$B$8", value) for address, value in signals.items()}
+   17:     formulas["B8"] = status(valid_byte("B6"), valid_byte("D6"))
+   17:     return formulas
 
 
     1: def register_bit(data: str, previous: str, load: str, reset: str) -> str:

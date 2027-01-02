@@ -28,6 +28,20 @@ class ByteCircuitTest(unittest.TestCase):
                 self.assertEqual(gates[f"J{row}"], when_ready("$B$8", f"L{first+1}"))
         self.assertEqual(gates["L6"], when_ready("$B$8", "L19"))
 
+    def test_subtraction_reuses_the_carry_chain(self):
+        """Only B inversion, the initial carry and result interpretation change."""
+        addition = byte_adder()
+        subtraction = byte_adder(subtract=True)
+        self.assertEqual(subtraction["H12"], when_ready("$B$8", "1"))
+        for bit, row in enumerate(BIT_ROWS):
+            inverted = invert(input_bit("D6", bit))
+            self.assertEqual(subtraction[f"F{row}"], when_ready("$B$8", inverted))
+        changed = {ref for ref in addition if subtraction[ref] != addition[ref]}
+        self.assertEqual(changed, {"H12", "L6", "N6"} | {f"F{row}" for row in BIT_ROWS})
+        self.assertEqual(subtraction["L6"], when_ready("$B$8", invert("L19")))
+        self.assertEqual(subtraction["H20"], when_ready("$B$8", "L19"))
+        self.assertEqual(subtraction["D20"], when_ready("$B$8", "--NOT(OR(J12:J19))"))
+
     def test_register_mux_and_reset(self):
         """Require load selection before the active-high reset gate."""
         selected = nand(nand("E", "D"), nand(invert("E"), "Q"))

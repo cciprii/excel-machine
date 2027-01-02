@@ -1,6 +1,6 @@
 # Excel Machine
 
-Excel Machine is a workbook for Problem Solving Methods, Assignment 2. Its five worksheets build from NAND gates to an eight-bit ripple-carry adder and two clocked registers. You can inspect each gate, follow a carry across a byte and edit the register history one tick at a time.
+Excel Machine is a workbook for Problem Solving Methods, Assignment 2. Its six worksheets use NAND gates to implement eight-bit addition, two’s-complement subtraction and two clocked registers. You can inspect each gate, follow a carry across a byte and edit the register history one tick at a time.
 
 ## Open the workbook
 
@@ -10,8 +10,9 @@ Excel Machine is a workbook for Problem Solving Methods, Assignment 2. Its five 
 4. On **Full Adder**, enter `1, 1, 0` in **B6**, **D6** and **F6** (A, B and carry in). The first stage produces a carry in **N12**. Change the inputs to `1, 0, 1`. The result stays at binary `10`, but now the second stage produces the carry in **N13**.
 5. On **Byte Adder**, change **B6** from 127 to 255, leaving **D6** at 1. The low byte wraps to zero and the ninth bit becomes 1. The total is 256.
 6. On **Registers**, change **F13** to 1. Tick 3 now loads 99 into R0 while R1 keeps 1. Tick 6 clears both registers even though both loads are enabled.
+7. On **Subtraction**, swap the default operands 9 and 3 in **B6** and **D6**. The resulting byte is 250, borrow is 1 and the exact difference is −6. Set both operands to 9 to light the zero flag.
 
-Read the illustrated guides for [gates and one-bit adders](docs/manual.md) and [byte addition and clocked registers](docs/bytes.md) for formulas, test cases and input recovery.
+The illustrated guides cover [gates and one-bit adders](docs/manual.md), [byte addition and registers](docs/bytes.md) and [subtraction](docs/subtraction.md). Each includes cell formulas, worked examples and input recovery.
 
 ![The carry travels through every bit when adding 255 and 1](docs/byte-carry.png)
 
@@ -35,10 +36,12 @@ If you already have the project, run the last two commands from its root. The fi
 These optional tests use the distribution's LibreOffice installation and Python UNO bindings. If they are absent, install them with `sudo apt install libreoffice-calc python3-uno`. Use the system Python to find UNO.
 
 ```bash
-/usr/bin/python3 -m unittest -v tests.calc
+python3 report.py --calc
 ```
 
-Calc opens a temporary workbook in a fresh profile. The tests check all four input pairs on the two-input sheets and all eight triples on Full Adder. They verify the internal NAND signals, intermediate carries, sum bits and both number displays. The byte test checks all 65,536 operand pairs. The register tests cover every combination of loads and reset, compare individual stored bits and verify recovery from invalid input. They rely on Ubuntu's LibreOfficeKit library at `/usr/lib/libreoffice/program/libmergedlo.so`. The portable suite checks the packaged formulas and worksheet structure without a spreadsheet engine.
+This runs both suites and saves the [Calc integration report](reports/integration.md) alongside the line coverage report. To run just the spreadsheet tests without rewriting either report, use `/usr/bin/python3 -m unittest -v tests.calc`.
+
+Calc opens a temporary workbook in a fresh profile. The tests check all four input pairs on the two-input sheets and all eight triples on Full Adder. They verify the internal NAND signals, intermediate carries, sum bits and both number displays. Addition and subtraction each run through all 65,536 unsigned byte pairs. The subtraction checks include the wrapped byte, exact difference, carry, borrow and zero flag. The register tests cover every combination of loads and reset, compare individual stored bits and verify recovery from invalid input. They rely on Ubuntu's LibreOfficeKit library at `/usr/lib/libreoffice/program/libmergedlo.so`. The portable suite checks the packaged formulas and worksheet structure without a spreadsheet engine.
 
 ## How the code is organized
 
