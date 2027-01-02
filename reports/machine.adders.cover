@@ -12,12 +12,12 @@
            The XOR path uses four NAND gates. Inverting its first signal P also
            gives A AND B, so the carry path needs only one additional gate.
            """
-  161:     return {
-  161:         p: nand(a, b),
-  161:         q: nand(a, p),
-  161:         r: nand(b, p),
-  161:         sum_bit: nand(q, r),
-  161:         carry: invert(p),
+  305:     return {
+  305:         p: nand(a, b),
+  305:         q: nand(a, p),
+  305:         r: nand(b, p),
+  305:         sum_bit: nand(q, r),
+  305:         carry: invert(p),
            }
 
 
@@ -39,7 +39,7 @@
            The first sum feeds the second stage, whose sum is the final low bit.
            Both carries remain available for display and inspection.
            """
-   72:     signals = half_adder(a, b, **asdict(first))
-   72:     signals.update(half_adder(first.sum_bit, carry_in, **asdict(second)))
-   72:     signals[carry_out] = nand(invert(first.carry), invert(second.carry))
-   72:     return signals
+  144:     signals = half_adder(a, b, **asdict(first))
+  144:     signals.update(half_adder(first.sum_bit, carry_in, **asdict(second)))
+  144:     signals[carry_out] = nand(invert(first.carry), invert(second.carry))
+  144:     return signals
